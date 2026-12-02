@@ -73,12 +73,24 @@ Requires Node 22 or newer.
 ## Calibration
 
 Engines are tuned against real-world rates and the test suite guards them, so a
-change that makes football score like basketball fails CI. Current football
-output over a 380-fixture season:
+change that makes football stop looking like football fails the tests.
+`npm run calibrate` plays several seasons on the real 2025/26 squads, then fixed
+matchups that check how much talent matters. Current full-engine output:
 
-- 2.66 goals per fixture
-- champion on 79 points, bottom side on 25
-- home sides win noticeably more often than away sides, but far from always
+- 2.66 goals, 26 shots and 9 on target per match; 443 passes per side at 81%
+- 21 fouls, 4 yellow cards and a red card every seven matches or so
+- champions on about 89 points, bottom side on about 25
+- Liverpool beat Burnley at home 86% of the time, 2.5–0.5 on average
+- a gap the size of La Liga's biggest produces a 6–0 or worse about one game
+  in fourteen; evenly matched sides almost never do
+
+## Data
+
+The bundled season is the 2025/26 Premier League, with squads as they stood when
+the summer 2025 window closed. Player and club names identify real people and
+teams factually. Every rating is this project's own estimate; none is taken from
+FIFA, EA Sports FC, Football Manager or any other game or ratings database, and
+no photos, badges or kits are used. Squads drift, so correct them in the editor.
 
 ## Licence
 

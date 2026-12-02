@@ -29,10 +29,12 @@ export type {
   FixtureFormat,
   FixtureResult,
   LeagueTemplate,
+  Manager,
   Player,
   PlayerPosition,
   PlayerStatLine,
   SimEvent,
   SportId,
   StandingsRow,
+  Venue,
 } from './types';

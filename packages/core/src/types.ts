@@ -37,6 +37,24 @@ export interface Player {
 }
 
 /**
+ * Whoever picks the team and sets it up to play: a football manager, a
+ * basketball head coach, a team principal.
+ */
+export interface Manager {
+  name: string;
+  /** Sport-defined style of play, e.g. 'possession' in football. */
+  style?: string;
+  /** Sport-defined ratings on the usual 1-99 scale, e.g. tactical ability. */
+  ratings?: Record<string, number>;
+}
+
+/** Where a competitor plays its home fixtures. */
+export interface Venue {
+  name: string;
+  capacity?: number;
+}
+
+/**
  * Anything that can take part in a fixture: a club, a franchise, or a driver
  * and their car. Ratings are sport-defined keys on a 0-100 scale, so each
  * engine declares the keys it cares about and reads them back here.
@@ -53,6 +71,8 @@ export interface Competitor {
   /** Hex colour used for charts and badges. */
   color?: string;
   squad?: Player[];
+  manager?: Manager;
+  venue?: Venue;
 }
 
 /** A scheduled contest awaiting simulation. */

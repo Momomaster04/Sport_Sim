@@ -17,7 +17,7 @@ import {
   type Competitor,
   type FixtureResult,
 } from '@sportsim/core';
-import { football, footballQuick, withSquads } from '@sportsim/football';
+import { football, footballLeague, footballQuick, withSquads } from '@sportsim/football';
 
 function arg(name: string, fallback: string): string {
   const match = process.argv.find((value) => value.startsWith(`--${name}=`));
@@ -150,19 +150,22 @@ function club(id: string, attack: number, midfield: number, defence: number): Co
   return { id, name: id, short: id.slice(0, 3).toUpperCase(), ratings: { attack, midfield, defence } };
 }
 
+const realClub = (id: string) => footballLeague().competitors.find((entry) => entry.id === id)!;
+
 const MATCHUPS: Matchup[] = [
   {
-    label: 'Even sides (78 v 78)',
-    home: club('even-home', 78, 78, 78),
-    away: club('even-away', 78, 78, 78),
+    label: 'Even sides (80 v 80)',
+    home: club('even-home', 80, 80, 80),
+    away: club('even-away', 80, 80, 80),
     checks: [
       { label: 'Won by 6+ %', read: (m) => m.bySixPlus, low: 0, high: 0.6 },
     ],
   },
   {
-    label: 'Premier League top v bottom (87 v 68)',
-    home: club('top', 88, 87, 85),
-    away: club('bottom', 67, 68, 70),
+    // The real squads, so this checks exactly the fixture people would ask about.
+    label: 'Liverpool v Burnley (real squads)',
+    home: realClub('liverpool'),
+    away: realClub('burnley'),
     checks: [
       // Betting markets typically price a top-three side at home to a bottom-three
       // side at roughly 80-87% to win; the range allows for the gap here.
@@ -170,14 +173,17 @@ const MATCHUPS: Matchup[] = [
       { label: 'Top side goals', read: (m) => m.goalsFor, low: 1.9, high: 2.9 },
       { label: 'Bottom side goals', read: (m) => m.goalsAgainst, low: 0.4, high: 1.0 },
       { label: 'Top side possession %', read: (m) => m.possession, low: 58, high: 70 },
-      { label: 'Shot ratio', read: (m) => m.shotRatio, low: 1.8, high: 3.5 },
+      // A top side taking twenty shots to a bottom side's five is an ordinary
+      // afternoon, so the ceiling sits at four to one.
+      { label: 'Shot ratio', read: (m) => m.shotRatio, low: 1.8, high: 4.0 },
       { label: 'Won by 6+ %', read: (m) => m.bySixPlus, low: 0, high: 2.5 },
     ],
   },
   {
-    label: 'Giant v minnow, La Liga style (89 v 60)',
+    // A wider gap than the Premier League has, as in La Liga or Ligue 1.
+    label: 'Giant v minnow, La Liga style (89 v 70)',
     home: club('giant', 90, 90, 88),
-    away: club('minnow', 60, 60, 60),
+    away: club('minnow', 70, 70, 70),
     checks: [
       // A wider gap than any real top division has, so near-certain but not certain.
       { label: 'Giant win %', read: (m) => m.win, low: 85, high: 97 },

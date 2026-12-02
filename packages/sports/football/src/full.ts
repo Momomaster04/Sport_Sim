@@ -28,15 +28,15 @@ import { generateSquad, startingEleven } from './squad';
  */
 
 /** Rating points added to the home side in every duel it takes part in. */
-const HOME_EDGE = 1.8;
+const HOME_EDGE = 1.1;
 /**
  * Spread of each side's on-the-day performance, in rating points. Drawn once
  * per match and applied to every duel, it is what lets a weaker side have the
  * game of its season and a favourite have an off day.
  */
-const MATCH_FORM_SD = 4;
+const MATCH_FORM_SD = 2.6;
 /** How sharply a rating gap tilts a duel. Per rating point, on the logit scale. */
-const DUEL_SCALE = 0.055;
+const DUEL_SCALE = 0.095;
 /**
  * Advantage in a single duel saturates. Being twenty points better does not
  * win twice as many duels as being ten points better: an outclassed defender

@@ -1,13 +1,16 @@
 import type { Competitor, LeagueTemplate } from '@sportsim/core';
+import { PREMIER_LEAGUE_2025_26 } from './data/premier-league-2025-26';
+import { buildSquad } from './real';
 import { withSquads } from './squad';
 
 /**
  * Premier League clubs for the 2025/26 season.
  *
  * Club names are used factually to identify real teams; no badges, kits or
- * other club artwork are included anywhere in this project. Ratings are my own
- * estimates of relative strength, not official data, and are meant to be
- * edited. The whole league is plain data so a different season can be loaded,
+ * other club artwork are included anywhere in this project. These club ratings
+ * are this project's own estimates and only seed generated squads: a club's
+ * real strength comes from its players, listed in data/premier-league-2025-26.
+ * The whole league is plain data so a different season can be loaded,
  * imported or typed in without touching the engine.
  *
  * Columns: name, abbreviation, attack, midfield, defence, primary colour.
@@ -54,14 +57,24 @@ export function footballCompetitors(): Competitor[] {
   }));
 }
 
-/** The bundled Premier League dataset, with generated squads attached. */
+/**
+ * The bundled Premier League dataset, with the real squads attached.
+ *
+ * Any club missing from the squad data falls back to a generated squad, so the
+ * league always plays even while its data is incomplete.
+ */
 export function footballLeague(): LeagueTemplate {
+  const clubs = footballCompetitors().map((club) => {
+    const specs = PREMIER_LEAGUE_2025_26[club.id];
+    return specs?.length ? { ...club, squad: buildSquad(club.id, specs) } : club;
+  });
+
   return {
     id: 'premier-league-2025-26',
     name: 'Premier League',
     season: '2025/26',
     sportId: 'football',
-    competitors: withSquads(footballCompetitors(), 'pl-2025-26'),
+    competitors: withSquads(clubs, 'pl-2025-26'),
     doubleRoundRobin: true,
   };
 }

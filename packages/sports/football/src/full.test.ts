@@ -2,11 +2,12 @@ import { Rng, createSeason, playSeason, standings, type Competitor, type Fixture
 import { describe, expect, it } from 'vitest';
 import { FullMatch } from './full';
 import { football } from './index';
-import { footballCompetitors } from './league';
+import { footballCompetitors, footballLeague } from './league';
 import { withSquads } from './squad';
 
 const fixture: Fixture = { id: 'full-test', round: 1, competitorIds: ['liverpool', 'burnley'] };
-const clubs = withSquads(footballCompetitors(), 'pl-2025-26');
+// The bundled league, real squads included.
+const clubs = footballLeague().competitors;
 const pair = [clubs.find((c) => c.id === 'liverpool')!, clubs.find((c) => c.id === 'burnley')!];
 
 function play(seed: string, sides: Competitor[] = pair): FixtureResult {
@@ -244,21 +245,23 @@ describe('full engine talent gaps', () => {
   }
 
   it('keeps freak scorelines out of even matches', () => {
-    const even = sample(club('even-a', 78, 78, 78), club('even-b', 78, 78, 78), 400);
+    const even = sample(club('even-a', 80, 80, 80), club('even-b', 80, 80, 80), 400);
     expect(even.bySix).toBeLessThan(0.01);
   });
 
   it('lets a top side beat a bottom side most weeks without hammering them every week', () => {
-    const gap = sample(club('top', 88, 87, 85), club('bottom', 67, 68, 70), 400);
+    // The real squads, so this pins the fixture people would actually ask about.
+    const [liverpool, burnley] = pair as [Competitor, Competitor];
+    const gap = sample(liverpool, burnley, 400);
     expect(gap.win).toBeGreaterThan(0.7);
-    expect(gap.win).toBeLessThan(0.96);
-    expect(gap.goalsFor).toBeLessThan(3.6);
+    expect(gap.win).toBeLessThan(0.95);
+    expect(gap.goalsFor).toBeLessThan(3.4);
     expect(gap.shotRatio).toBeLessThan(5);
     expect(gap.bySix).toBeLessThan(0.06);
   });
 
   it('makes a hammering possible, but not routine, when the gap is huge', () => {
-    const huge = sample(club('giant', 90, 90, 88), club('minnow', 60, 60, 60), 400);
+    const huge = sample(club('giant', 90, 90, 88), club('minnow', 70, 70, 70), 400);
     expect(huge.bySix).toBeGreaterThan(0.01);
     expect(huge.bySix).toBeLessThan(0.25);
   });

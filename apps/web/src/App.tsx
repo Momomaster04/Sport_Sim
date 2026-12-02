@@ -4,6 +4,7 @@ import { ClubsView } from './components/ClubsView';
 import { LiveView } from './components/LiveView';
 import { SandboxView } from './components/SandboxView';
 import { SeasonView } from './components/SeasonView';
+import { StatsView } from './components/StatsView';
 import { Card, EmptyState, Tab } from './components/ui';
 import { listDatasets } from './datasets';
 import { SPORTS, sportEntry } from './sports';
@@ -18,10 +19,11 @@ import {
   type EngineChoice,
 } from './storage';
 
-type Mode = 'season' | 'live' | 'sandbox' | 'clubs';
+type Mode = 'season' | 'stats' | 'live' | 'sandbox' | 'clubs';
 
 const MODES: Array<{ id: Mode; label: string }> = [
   { id: 'season', label: 'Season' },
+  { id: 'stats', label: 'Stats' },
   { id: 'live', label: 'Live match' },
   { id: 'sandbox', label: 'Sandbox' },
   { id: 'clubs', label: 'Clubs & seasons' },
@@ -175,6 +177,7 @@ export function App() {
                 {mode === 'season' ? (
                   <SeasonView sport={sport} season={season} onChange={setSeason} onReset={resetSeason} />
                 ) : null}
+                {mode === 'stats' ? <StatsView season={season} /> : null}
                 {mode === 'live' ? <LiveView sport={sport} competitors={season.competitors} /> : null}
                 {mode === 'sandbox' ? <SandboxView sport={sport} competitors={season.competitors} /> : null}
               </>

@@ -160,6 +160,10 @@ export const footballQuick: SportDefinition = {
 export { FootballMatch } from './engine';
 export { bundledLeagues, footballCompetitors, footballLeague } from './league';
 export { FullMatch } from './full';
+export { matchRating } from './ratings';
+export { derived, per90, playerSeasonRows, teamOfTheSeason, teamOfTheWeek, teamSeasonRows } from './stats';
+export type { PlayerSeasonRow, TeamSeasonRow, XIPick } from './stats';
+export type { MatchContext } from './ratings';
 export { STYLE_IDS, STYLES, awayFactor, effectsFor, execution, homeFactor, isStyle, styleOf } from './styles';
 export type { StyleEffects, StyleId } from './styles';
 export { buildPlayer, buildSquad } from './real';

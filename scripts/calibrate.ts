@@ -54,6 +54,8 @@ const add = (key: string, value: number) => (sums[key] = (sums[key] ?? 0) + valu
 /** Per-style totals across every season, to check each style plays like itself. */
 const byStyle = new Map<StyleId, { matches: number; possession: number; accuracy: number; scored: number; conceded: number }>();
 
+const ratingStats = { all: [] as number[], motm: [] as number[], winners: [] as number[], losers: [] as number[] };
+
 let matches = 0;
 let champions = '';
 let bottom = 0;
@@ -82,6 +84,19 @@ for (let i = 0; i < seasons; i += 1) {
     add('passes', ((home.stats.passes ?? 0) + (away.stats.passes ?? 0)) / 2);
     add('passAccuracy', ((home.stats.passAccuracy ?? 0) + (away.stats.passAccuracy ?? 0)) / 2);
     add('tackles', ((home.stats.tackles ?? 0) + (away.stats.tackles ?? 0)) / 2);
+
+    // Player ratings, and how they split between the winning and losing side.
+    const motm = (result.players ?? []).find((line) => line.stats.motm);
+    if (motm) ratingStats.motm.push(motm.stats.rating ?? 0);
+    for (const line of result.players ?? []) {
+      const rating = line.stats.rating;
+      if (rating === undefined || (line.stats.minutes ?? 0) < 60) continue;
+      ratingStats.all.push(rating);
+      const mine = line.competitorId === home.competitorId ? h : a;
+      const theirs = line.competitorId === home.competitorId ? a : h;
+      if (mine > theirs) ratingStats.winners.push(rating);
+      if (mine < theirs) ratingStats.losers.push(rating);
+    }
 
     for (const [side, opponent] of [[home, away], [away, home]] as const) {
       const club = season.competitors.find((entry) => entry.id === side.competitorId);
@@ -304,6 +319,34 @@ for (const matchup of MATCHUPS) {
     const ok = value >= check.low && value <= check.high;
     if (!ok) misses += 1;
     console.log(`  ${check.label.padEnd(22)}${value.toFixed(2).padStart(7)}   ${check.low}–${check.high} ${ok ? '' : '  <-- off'}`);
+  }
+}
+
+/**
+ * Player ratings. Real rating services centre a typical starter a little under
+ * seven, treat eight as a standout game and nine as a rare one, and almost
+ * never give a ten. The player of the match usually sits around eight.
+ */
+if (ratingStats.all.length > 0) {
+  const avg = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const all = ratingStats.all;
+  const mean = avg(all);
+  const spread = Math.sqrt(avg(all.map((value) => (value - mean) ** 2)));
+  const share = (threshold: number) => (all.filter((value) => value >= threshold).length / all.length) * 100;
+  const checks: Array<[string, number, number, number]> = [
+    ['Average rating', mean, 6.6, 7.0],
+    ['Spread (sd)', spread, 0.5, 0.85],
+    ['Rated 8.0+ %', share(8), 4, 12],
+    ['Rated 9.0+ %', share(9), 0.3, 2.5],
+    ['Rated 10 %', share(10), 0, 0.15],
+    ['Player of match avg', avg(ratingStats.motm), 7.9, 8.7],
+    ['Winners minus losers', avg(ratingStats.winners) - avg(ratingStats.losers), 0.5, 1.2],
+  ];
+  console.log('\nPlayer ratings (starters who played an hour or more)');
+  for (const [label, value, low, high] of checks) {
+    const ok = value >= low && value <= high;
+    if (!ok) misses += 1;
+    console.log(`  ${label.padEnd(22)}${value.toFixed(2).padStart(7)}   ${low}–${high} ${ok ? '' : '  <-- off'}`);
   }
 }
 

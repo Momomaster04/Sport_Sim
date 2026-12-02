@@ -10,6 +10,7 @@ import type {
   SimEvent,
 } from '@sportsim/core';
 import { attributesOf, heightScore, type Attributes } from './attributes';
+import { matchRating } from './ratings';
 import { generateSquad, startingEleven } from './squad';
 import { awayFactor, effectsFor, homeFactor, type StyleEffects } from './styles';
 
@@ -400,6 +401,7 @@ export class FullMatch implements LiveSim {
     const press = d.workRate * 0.6 + d.pace * 0.4;
     // A harder press makes playing out from the back harder.
     if (this.pass(carrier, BIAS.buildUp - 0.5 * theirs.pressHigh, attack, press)) {
+      this.bump(carrier, 'progPasses');
       this.zone = 1;
       return;
     }
@@ -441,6 +443,7 @@ export class FullMatch implements LiveSim {
       const attack = a.passing * 0.6 + a.vision * 0.4;
       const block = d.positioning * 0.6 + d.workRate * 0.4;
       if (this.pass(carrier, BIAS.progress, attack, block)) {
+        this.bump(carrier, 'progPasses');
         this.enterFinalThird();
         return;
       }
@@ -450,6 +453,7 @@ export class FullMatch implements LiveSim {
     this.spend(DURATION.carry);
     if (this.duel(BIAS.carry, this.carryRating(a), this.tackleRating(d))) {
       this.bump(carrier, 'dribbles');
+      this.bump(carrier, 'progCarries');
       if (this.tacticalFoul(closer)) return;
       this.enterFinalThird();
       return;
@@ -508,6 +512,7 @@ export class FullMatch implements LiveSim {
       const attack = a.vision * 0.6 + a.passing * 0.4 + this.styles[this.other].line;
       const cover = d.positioning * 0.65 + d.pace * 0.25 + d.acceleration * 0.1;
       if (this.pass(carrier, BIAS.throughBall, attack, cover)) {
+        this.bump(carrier, 'progPasses');
         const runner = this.pick(this.possessor, { FW: 1, MF: 0.6 }, carrier, (x) => x.pace * 0.35 + x.acceleration * 0.2 + x.finishing * 0.45);
         if (runner) return this.shoot('through', runner, carrier);
       }
@@ -562,12 +567,14 @@ export class FullMatch implements LiveSim {
       team.passesCompleted += 1;
       this.bump(carrier, 'passesCompleted');
       this.bump(target, 'aerialsWon');
+      this.bump(carrier, 'progPasses');
       this.lastPasser = carrier;
       this.enterFinalThird();
       return;
     }
 
     this.bump(marker, 'aerialsWon');
+    this.bump(marker, 'clearances');
     this.lose(marker, 'recovery', this.rng.chance(0.5) ? 0 : 1);
   }
 
@@ -588,7 +595,7 @@ export class FullMatch implements LiveSim {
       if (target) return this.shoot('header', target, crosser);
     }
 
-    this.bump(closer, 'interceptions');
+    this.bump(closer, 'clearances');
     if (this.rng.chance(0.25)) return this.corner();
     this.onTheBreak = false;
     this.turnover(0);
@@ -676,6 +683,13 @@ export class FullMatch implements LiveSim {
 
     team.shots += 1;
     team.xg += xg;
+    this.bump(shooter, 'xg', xg);
+    // Post-shot expected goals: once a shot is known to be on target, the
+    // chance it goes in, from this engine's own shot model. Summed over the
+    // shots a keeper faces, it matches the goals he concedes on average, so
+    // beating it means he genuinely kept out more than expected.
+    const onTarget = xg / (xg + SAVED_SHARE * (1 - xg));
+    if (provider && provider !== shooter) this.bump(provider, 'xa', xg);
     this.bump(shooter, 'shots');
     if (provider) this.bump(provider, 'keyPasses');
 
@@ -687,6 +701,10 @@ export class FullMatch implements LiveSim {
       team.score += 1;
       this.bump(shooter, 'sot');
       this.bump(shooter, 'goals');
+      if (keeper) {
+        this.bump(keeper, 'conceded');
+        this.bump(keeper, 'xgFaced', onTarget);
+      }
       if (provider && provider !== shooter) this.bump(provider, 'assists');
 
       const assist = provider && provider !== shooter ? ` · assist ${provider.player.name}` : '';
@@ -706,7 +724,10 @@ export class FullMatch implements LiveSim {
     if (this.rng.chance(SAVED_SHARE)) {
       team.sot += 1;
       this.bump(shooter, 'sot');
-      if (keeper) this.bump(keeper, 'saves');
+      if (keeper) {
+        this.bump(keeper, 'saves');
+        this.bump(keeper, 'xgFaced', onTarget);
+      }
 
       this.emit({
         t: this.minute,
@@ -727,6 +748,10 @@ export class FullMatch implements LiveSim {
     }
 
     if (this.rng.chance(BLOCKED_SHARE)) {
+      // Credited without drawing from the generator, so recording it cannot
+      // change how any match plays out.
+      const blocker = defender ?? this.best(this.other, (x) => x.positioning, ['DF', 'MF']);
+      if (blocker) this.bump(blocker, 'blocks');
       this.emit({ t: this.minute, type: 'blocked', competitorId: club.id, ...shooterRef, label: `${shooter.player.name}'s shot is blocked` });
       if (this.rng.chance(0.4)) return this.corner();
       return this.turnover(0);
@@ -1029,9 +1054,9 @@ export class FullMatch implements LiveSim {
 
   // ---------------------------------------------------------------- bookkeeping
 
-  private bump(entry: OnPitch, key: string): void {
+  private bump(entry: OnPitch, key: string, amount = 1): void {
     const stats = this.playerStats.get(entry.player.id) ?? {};
-    stats[key] = (stats[key] ?? 0) + 1;
+    stats[key] = (stats[key] ?? 0) + amount;
     this.playerStats.set(entry.player.id, stats);
   }
 
@@ -1042,17 +1067,38 @@ export class FullMatch implements LiveSim {
 
   private playerLines(): PlayerStatLine[] {
     const fullTime = Math.min(this.minute, 90);
+    const round2 = (value: number | undefined) => Math.round((value ?? 0) * 100) / 100;
 
-    return this.teams.flatMap((team) =>
-      team.eleven.map((entry) => ({
-        playerId: entry.player.id,
-        competitorId: team.competitor.id,
-        stats: {
-          ...(this.playerStats.get(entry.player.id) ?? {}),
-          minutes: entry.sentOffAt ?? fullTime,
-        },
-      })),
-    );
+    const lines = this.teams.flatMap((team, index) => {
+      const against = this.teams[index === 0 ? 1 : 0].score;
+
+      return team.eleven.map((entry) => {
+        const recorded = this.playerStats.get(entry.player.id) ?? {};
+        const minutes = entry.sentOffAt ?? fullTime;
+        const stats: Record<string, number> = { ...recorded, minutes };
+
+        for (const key of ['xg', 'xa', 'xgFaced']) {
+          if (recorded[key] !== undefined) stats[key] = round2(recorded[key]);
+        }
+        // A clean sheet counts once the match is over, for anyone who played
+        // the hour it takes for one to be his.
+        if (this.done && against === 0 && minutes >= 60) stats.cleanSheet = 1;
+
+        stats.rating = matchRating(stats, entry.player.position, { scored: team.score, conceded: against });
+        return { playerId: entry.player.id, competitorId: team.competitor.id, stats };
+      });
+    });
+
+    // Player of the match, once there is a match to judge. Ties go to the
+    // player listed first, which keeps it repeatable.
+    if (this.done) {
+      const best = lines.reduce<PlayerStatLine | undefined>(
+        (top, line) => (!top || (line.stats.rating ?? 0) > (top.stats.rating ?? 0) ? line : top),
+        undefined,
+      );
+      if (best) best.stats.motm = 1;
+    }
+    return lines;
   }
 
   private scoreline(): string {

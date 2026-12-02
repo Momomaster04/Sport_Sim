@@ -126,6 +126,7 @@ function parsePlayer(value: unknown, index: number, clubId: string): Player | un
 
   if (typeof raw.number === 'number') player.number = Math.round(raw.number);
   if (typeof raw.age === 'number') player.age = Math.round(raw.age);
+  if (typeof raw.height === 'number' && raw.height >= 140 && raw.height <= 220) player.height = Math.round(raw.height);
   if (raw.custom === true) player.custom = true;
 
   return player;

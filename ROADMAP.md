@@ -11,7 +11,9 @@ ticked off as they land.
 - [x] Editable leagues and seasons, with JSON import and export
 - [x] Squads with named players; goals, assists and cards credited by name
 - [x] Player-based match engine: possession chains and player duels
-- [x] Twenty attributes per player, with a FIFA-style overall rating
+- [x] Twenty-three attributes per player, with a FIFA-style overall rating
+- [x] Height, acceleration, agility and jumping, used for aerial duels,
+      beating a man, and getting away on the break
 - [x] Realistic talent gaps: the better side usually wins, hammerings are
       possible when the gap is huge, but not routine
 - [x] Game state: a side ahead protects its lead, a side behind pushes

@@ -312,6 +312,9 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
                       <th className="py-2 pl-5 text-left font-medium">#</th>
                       <th className="py-2 text-left font-medium">Player</th>
                       <th className="px-2 py-2 text-left font-medium">Pos</th>
+                      <th className="px-2 py-2 text-right font-medium" title="Height in centimetres">
+                        Ht
+                      </th>
                       <th className="px-2 py-2 text-right font-medium" title="Overall rating at this position">
                         OVR
                       </th>
@@ -351,6 +354,23 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
                                 ))}
                               </select>
                             </td>
+                            <td className="px-2 py-1 text-right">
+                              <input
+                                type="number"
+                                min={150}
+                                max={215}
+                                value={player.height ?? ''}
+                                placeholder="cm"
+                                disabled={readOnly}
+                                aria-label={`${player.name} height in centimetres`}
+                                onChange={(event) =>
+                                  updatePlayer(openClub.id, player.id, {
+                                    height: Math.min(215, Math.max(150, Number(event.target.value) || 180)),
+                                  })
+                                }
+                                className="nums w-12 rounded bg-transparent px-0.5 py-0.5 text-right text-xs text-emerald-100/70 enabled:hover:bg-pitch-800 focus-visible:outline-1 focus-visible:outline-accent"
+                              />
+                            </td>
                             <td className={`nums px-2 py-1 text-right font-semibold ${ratingTone(rating)}`}>{rating}</td>
                             <td className="py-1 pr-5 text-right">
                               <Button
@@ -365,7 +385,7 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
 
                           {expanded ? (
                             <tr className="bg-pitch-800/40">
-                              <td colSpan={5} className="px-5 pt-1 pb-4">
+                              <td colSpan={6} className="px-5 pt-1 pb-4">
                                 <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                                   {ATTRIBUTE_GROUPS.map((group) => (
                                     <div key={group.id}>

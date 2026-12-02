@@ -15,6 +15,7 @@ import {
   type SportDefinition,
 } from '@sportsim/core';
 import { useMemo, useState } from 'react';
+import { MatchReport } from './MatchReport';
 import { Button, Card, CardHeader, EmptyState, Stat, TeamDot } from './ui';
 
 interface Props {
@@ -46,6 +47,7 @@ export function SeasonView({ sport, season, onChange, onReset }: Props) {
   const complete = isComplete(season);
   const [viewRound, setViewRound] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [reportId, setReportId] = useState<string | null>(null);
 
   const byId = useMemo(
     () => new Map(season.competitors.map((competitor) => [competitor.id, competitor])),
@@ -86,6 +88,7 @@ export function SeasonView({ sport, season, onChange, onReset }: Props) {
 
   function goToRound(round: number) {
     setViewRound(round);
+    setReportId(null);
     setSelected(new Set());
   }
 
@@ -283,13 +286,20 @@ export function SeasonView({ sport, season, onChange, onReset }: Props) {
                       <TeamDot color={home.color} />
                     </span>
 
-                    <span
-                      className={`nums rounded px-2 py-0.5 text-xs font-semibold ${
-                        result ? 'bg-pitch-700/70 text-white' : 'bg-pitch-800/60 text-emerald-100/35'
-                      }`}
-                    >
-                      {result ? `${homeScore} – ${awayScore}` : 'vs'}
-                    </span>
+                    {result ? (
+                      <button
+                        type="button"
+                        onClick={() => setReportId(reportId === fixture.id ? null : fixture.id)}
+                        title="Player ratings for this match"
+                        className={`nums rounded px-2 py-0.5 text-xs font-semibold text-white hover:bg-accent/30 focus-visible:outline-1 focus-visible:outline-accent ${
+                          reportId === fixture.id ? 'bg-accent/30' : 'bg-pitch-700/70'
+                        }`}
+                      >
+                        {`${homeScore} – ${awayScore}`}
+                      </button>
+                    ) : (
+                      <span className="nums rounded bg-pitch-800/60 px-2 py-0.5 text-xs font-semibold text-emerald-100/35">vs</span>
+                    )}
 
                     <span className="flex flex-1 items-center gap-2 truncate">
                       <TeamDot color={away.color} />
@@ -311,6 +321,17 @@ export function SeasonView({ sport, season, onChange, onReset }: Props) {
               })}
             </ul>
           )}
+          {(() => {
+            const report = reportId ? resultFor(season, reportId) : undefined;
+            if (!report) return roundFixtures.some((fixture) => resultFor(season, fixture.id)) ? (
+              <p className="border-t border-pitch-700/50 px-5 py-3 text-xs text-emerald-100/40">Tap a score for player ratings.</p>
+            ) : null;
+            return (
+              <div className="border-t border-pitch-700/50">
+                <MatchReport result={report} competitors={season.competitors} />
+              </div>
+            );
+          })()}
         </Card>
       </div>
     </div>

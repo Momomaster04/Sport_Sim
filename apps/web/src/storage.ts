@@ -3,7 +3,7 @@ import type { Season, SportId } from '@sportsim/core';
 // Bumped whenever the saved shape changes, so a season saved against an older
 // club list is discarded rather than restored against clubs that no longer
 // exist.
-const VERSION = 7;
+const VERSION = 8;
 const KEY_PREFIX = 'sportsim';
 
 interface Envelope {

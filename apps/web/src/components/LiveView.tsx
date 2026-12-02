@@ -8,6 +8,7 @@ import {
 } from '@sportsim/core';
 import { STYLES, styleOf } from '@sportsim/football';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { MatchReport } from './MatchReport';
 import { Button, Card, CardHeader, EmptyState, TeamDot } from './ui';
 
 interface Props {
@@ -250,6 +251,13 @@ export function LiveView({ sport, competitors }: Props) {
               </table>
             </Card>
           </div>
+
+          {snapshot.players?.length ? (
+            <Card>
+              <CardHeader title="Player ratings" subtitle={done ? 'Full time' : 'Updating as the match goes'} />
+              <MatchReport result={snapshot} competitors={sides} />
+            </Card>
+          ) : null}
         </>
       )}
     </div>

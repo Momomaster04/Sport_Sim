@@ -30,10 +30,15 @@ const EVENT_TONE: Record<string, string> = {
   fulltime: 'text-white',
 };
 
+/** A short random seed, so every kick-off is a different match. */
+function freshSeed(): string {
+  return Math.random().toString(36).slice(2, 8);
+}
+
 export function LiveView({ sport, competitors }: Props) {
   const [homeId, setHomeId] = useState(competitors[0]?.id ?? '');
   const [awayId, setAwayId] = useState(competitors[1]?.id ?? '');
-  const [seed, setSeed] = useState('kickoff');
+  const [seed, setSeed] = useState(freshSeed);
   const [speed, setSpeed] = useState<number>(SPEEDS[1].ms);
   const [playing, setPlaying] = useState(false);
   const [snapshot, setSnapshot] = useState<FixtureResult | null>(null);
@@ -41,13 +46,14 @@ export function LiveView({ sport, competitors }: Props) {
   const sim = useRef<LiveSim | null>(null);
   const feedRef = useRef<HTMLOListElement | null>(null);
 
-  // Reset whenever the matchup or seed changes, so the board never shows a
-  // scoreline belonging to a different fixture.
+  // Reset whenever the matchup changes, so the board never shows a scoreline
+  // belonging to a different fixture. Editing the seed does not reset: it only
+  // takes effect when the match is replayed.
   useEffect(() => {
     sim.current = null;
     setSnapshot(null);
     setPlaying(false);
-  }, [homeId, awayId, seed]);
+  }, [homeId, awayId]);
 
   const sides = useMemo(
     () => [homeId, awayId].map((id) => competitors.find((team) => team.id === id)).filter(Boolean) as Competitor[],
@@ -57,13 +63,21 @@ export function LiveView({ sport, competitors }: Props) {
   const sameTeam = homeId === awayId;
   const done = sim.current?.done ?? false;
 
-  function start() {
+  /** Play the match for a seed. The same seed always gives the same match. */
+  function start(withSeed: string) {
     if (sides.length !== 2) return;
 
     const fixture: Fixture = { id: `live-${homeId}-${awayId}`, round: 1, competitorIds: [homeId, awayId] };
-    sim.current = sport.createLive(fixture, sides, new Rng(`${seed}:${homeId}:${awayId}`));
+    sim.current = sport.createLive(fixture, sides, new Rng(`${withSeed}:${homeId}:${awayId}`));
     setSnapshot(sim.current.snapshot());
     setPlaying(true);
+  }
+
+  /** Kick off a brand new match. */
+  function kickOff() {
+    const next = freshSeed();
+    setSeed(next);
+    start(next);
   }
 
   function tick() {
@@ -105,7 +119,9 @@ export function LiveView({ sport, competitors }: Props) {
           <div className="hidden items-end pb-2 text-xs text-emerald-100/35 md:flex">vs</div>
           <TeamPicker label="Away" value={awayId} onChange={setAwayId} competitors={competitors} />
           <label className="flex flex-col gap-1.5">
-            <span className="text-[11px] tracking-wider text-emerald-100/45 uppercase">Seed</span>
+            <span className="text-[11px] tracking-wider text-emerald-100/45 uppercase" title="The same seed always replays the same match">
+              Seed
+            </span>
             <input
               value={seed}
               onChange={(event) => setSeed(event.target.value)}
@@ -115,8 +131,15 @@ export function LiveView({ sport, competitors }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-pitch-700/50 px-5 py-3">
-          <Button variant="primary" disabled={sameTeam} onClick={start}>
-            {snapshot ? 'Restart match' : 'Kick off'}
+          <Button variant="primary" disabled={sameTeam} onClick={kickOff}>
+            {snapshot ? 'New match' : 'Kick off'}
+          </Button>
+          <Button
+            disabled={sameTeam || !seed.trim()}
+            onClick={() => start(seed.trim())}
+            title="Play the match for the seed in the box again"
+          >
+            Replay
           </Button>
           <Button disabled={!snapshot || done} onClick={() => setPlaying((value) => !value)}>
             {playing ? 'Pause' : 'Resume'}

@@ -14,6 +14,18 @@ ticked off as they land.
 - [x] Twenty-three attributes per player, with a FIFA-style overall rating
 - [x] Height, acceleration, agility and jumping, used for aerial duels,
       beating a man, and getting away on the break
+- [x] Playing styles: balanced, possession, counter-attack, direct, high press
+      and low block, each changing possession, passing, tempo and chances,
+      and balanced so that no style is strictly better
+- [x] Style matchups that emerge from play: direct beats a high press,
+      counter-attacks punish possession sides, a low block blunts chances
+- [x] Sides being pressed hard go long more, and long balls are aerial duels
+      where height counts
+- [x] Sustained pressure: keeping the ball in the final third builds towards
+      better chances
+- [x] Managers, with a preferred style and a tactics rating for how well
+      their side plays it
+- [x] Home advantage per ground, and away strength per club
 - [x] Realistic talent gaps: the better side usually wins, hammerings are
       possible when the gap is huge, but not routine
 - [x] Game state: a side ahead protects its lead, a side behind pushes
@@ -24,19 +36,7 @@ ticked off as they land.
       window, with our own ratings (never copied from FIFA, EA FC or Football
       Manager) and no photos, badges or kits
 
-## 1. Club identity
-
-- [ ] Playing styles: possession, counter-attack, direct, high press, low block,
-      each changing possession, shots and chance quality
-- [ ] Weaker sides go direct over a press instead of passing into it
-- [ ] Style matchups: a weaker side with the right style or the right players
-      can trouble a stronger side that lacks the tools to break it down
-- [ ] Managers: choose the style, and affect morale
-- [ ] Home advantage per club, from the stadium and crowd, not one value for
-      everyone
-- [ ] Away strength per club: some sides travel better than others
-
-## 2. Stats
+## 1. Stats
 
 - [ ] Player match ratings (6.0 to 10.0), Player of the Match, Team of the
       Week, season averages
@@ -46,39 +46,39 @@ ticked off as they land.
 - [ ] New tracked stats: expected assists, progressive passes, clearances,
       clean sheets, goals prevented
 
-## 3. The season
+## 2. The season
 
 - [ ] One-off match: both sides fresh and at full strength. Season: form,
       fatigue and injuries carry over from match to match
 - [ ] Player and team form, including bad runs over several weeks
-- [ ] Morale and confidence
+- [ ] Morale and confidence, including the manager's effect on them
 - [ ] Motivation: title races, relegation fights, derbies, nothing to play for
 - [ ] Fatigue and match fitness, which makes rotation matter
 - [ ] Injuries
 - [ ] Suspensions from bookings and red cards
 - [ ] Consistency attribute controlling how much a player varies
 
-## 4. Conditions
+## 3. Conditions
 
 - [ ] Stadium effects
 - [ ] Weather and pitch conditions
 
-## 5. In-match control
+## 4. In-match control
 
 - [ ] Substitutions
 - [ ] Tactical changes during a match
 - [ ] Interactive sim that pauses on key moments
 
-## 6. Beyond one season
+## 5. Beyond one season
 
 - [ ] Transfers
 - [ ] Owners: budgets, ambition, patience, sacking a manager, new-manager
       bounce
 - [ ] Player development and ageing between seasons
 - [ ] Historical seasons from 2015/16 onward
-- [ ] January 2026 transfers and later squad changes
+- [ ] January 2026 transfers, mid-season manager changes, and later squad changes
 
-## 7. More sports
+## 6. More sports
 
 - [ ] Basketball
 - [ ] American football
@@ -87,7 +87,11 @@ ticked off as they land.
 ## Known issues
 
 - [ ] Quick sim has fallen behind: on the real squads its champions only
-      reach about 70 points and a mid-table side can win the league. It was
-      tuned on placeholder data. Retune it, or retire it
+      reach about 70 points and a mid-table side can win the league, and it
+      ignores playing styles and per-ground home advantage. Retune it, or
+      retire it
+- [ ] Two calibration measures sit just over their line: Liverpool out-shoot
+      Burnley about 4.1 to 1 (ceiling 4), and a La Liga sized gap is won 97.3%
+      of the time (ceiling 97)
 - [ ] Ratings run about three points higher than FIFA's scale
 - [ ] The project folder is inside OneDrive, which syncs `node_modules`

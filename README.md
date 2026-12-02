@@ -77,12 +77,15 @@ change that makes football stop looking like football fails the tests.
 `npm run calibrate` plays several seasons on the real 2025/26 squads, then fixed
 matchups that check how much talent matters. Current full-engine output:
 
-- 2.66 goals, 26 shots and 9 on target per match; 443 passes per side at 81%
-- 21 fouls, 4 yellow cards and a red card every seven matches or so
-- champions on about 89 points, bottom side on about 25
-- Liverpool beat Burnley at home 86% of the time, 2.5–0.5 on average
+- 2.76 goals, 26 shots and 9 on target per match; 432 passes per side at 78%
+- 20 fouls, 4 yellow cards and a red card every seven matches or so
+- champions on about 88 points, bottom side on about 23
+- Liverpool beat Burnley at home 88% of the time, 2.5–0.4 on average
 - a gap the size of La Liga's biggest produces a 6–0 or worse about one game
-  in fourteen; evenly matched sides almost never do
+  in eighteen; evenly matched sides almost never do
+- each playing style has its real fingerprint: possession sides hold about
+  61% of the ball, low blocks about 40%. With equal squads every style earns
+  between 1.30 and 1.45 points a game, so none is strictly better
 
 ## Data
 

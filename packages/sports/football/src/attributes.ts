@@ -255,6 +255,34 @@ export function overall(player: Player): number {
 }
 
 /**
+ * Adjust a player's key attributes so his overall lands on a target.
+ *
+ * Each key attribute moves by the gap scaled by how strongly it tracks quality
+ * for his position, which moves the overall by almost exactly the gap. A
+ * couple of passes absorb the rounding and the ends of the scale. Everything
+ * else about the player, including his style, is left as it was.
+ */
+export function pinOverall(player: Player, target: number): Player {
+  const profile = GENERATION_PROFILES[player.position];
+  const keys = Object.keys(KEY_ATTRIBUTES[player.position]) as AttributeKey[];
+  let current = player;
+
+  for (let pass = 0; pass < 3; pass += 1) {
+    const gap = target - overall(current);
+    if (gap === 0) break;
+
+    const ratings: Record<string, number> = { ...attributesOf(current) };
+    for (const key of keys) {
+      const [weight] = profile[key] ?? [1, 0];
+      ratings[key] = clamp((ratings[key] ?? 50) + gap * weight);
+    }
+    current = { ...current, ratings };
+  }
+
+  return current;
+}
+
+/**
  * Collapse a player back to the original five ratings.
  *
  * The quick engine still reasons in those five, so this is what lets it play

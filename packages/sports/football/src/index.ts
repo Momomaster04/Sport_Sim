@@ -160,6 +160,8 @@ export const footballQuick: SportDefinition = {
 export { FootballMatch } from './engine';
 export { bundledLeagues, footballCompetitors, footballLeague } from './league';
 export { FullMatch } from './full';
+export { buildPlayer, buildSquad } from './real';
+export type { PlayerSpec, PlayerTag } from './real';
 export {
   ATTRIBUTE_GROUPS,
   ATTRIBUTE_INFO,

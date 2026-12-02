@@ -64,7 +64,7 @@ function clamp(value: number): number {
 }
 
 /** Generate one player's full attribute set around a quality level. */
-function generateAttributes(position: PlayerPosition, base: number, age: number, rng: Rng): Record<AttributeKey, number> {
+export function generateAttributes(position: PlayerPosition, base: number, age: number, rng: Rng): Record<AttributeKey, number> {
   const profile = GENERATION_PROFILES[position];
   const ratings = {} as Record<AttributeKey, number>;
 

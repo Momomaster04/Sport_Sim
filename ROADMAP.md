@@ -1,7 +1,8 @@
 # Roadmap
 
 Everything planned for Sport Sim, in the order it is being built. Items are
-ticked off as they land.
+ticked off as they land. The football engine's logic comes first; then
+competitions, history and other sports build on it.
 
 ## Done
 
@@ -69,7 +70,16 @@ ticked off as they land.
 - [ ] Tactical changes during a match
 - [ ] Interactive sim that pauses on key moments
 
-## 5. Beyond one season
+## 5. Competitions
+
+- [ ] Domestic cups: FA Cup and League Cup, with knockout draws, extra time
+      and penalties
+- [ ] European competition: the Champions League, plus the Europa League and
+      Conference League, with their league phase and knockouts
+- [ ] Other leagues: La Liga, Serie A, Bundesliga, Ligue 1 and more, so clubs
+      from different leagues can meet in Europe
+
+## 6. Beyond one season
 
 - [ ] Transfers
 - [ ] Owners: budgets, ambition, patience, sacking a manager, new-manager
@@ -78,7 +88,7 @@ ticked off as they land.
 - [ ] Historical seasons from 2015/16 onward
 - [ ] January 2026 transfers, mid-season manager changes, and later squad changes
 
-## 6. More sports
+## 7. More sports
 
 - [ ] Basketball
 - [ ] American football

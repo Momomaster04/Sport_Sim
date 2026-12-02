@@ -1,5 +1,5 @@
 export { Rng } from './rng';
-export { runToCompletion } from './sport';
+export { readRating, runToCompletion, writeRating } from './sport';
 export type { LiveSim, SportDefinition } from './sport';
 export { buildSchedule, fieldSchedule, roundRobin } from './schedule';
 export { emptyRow, rankRows } from './standings';

@@ -57,6 +57,33 @@ export interface SportDefinition {
   standings(results: FixtureResult[], competitors: Competitor[]): import('./types').StandingsRow[];
   /** The competition loaded when the user first opens this sport. */
   defaultLeague(): LeagueTemplate;
+  /**
+   * A competitor's current value for one of the rating keys.
+   *
+   * Optional. Sports whose strength is derived from a squad implement this so
+   * views show the real figure rather than a stored number that no longer
+   * drives anything. Without it, views read competitor.ratings directly.
+   */
+  readRating?(competitor: Competitor, key: string): number;
+  /**
+   * Return the competitor with a rating changed.
+   *
+   * Optional, and paired with readRating: where a rating is derived from
+   * players, changing it means changing the players.
+   */
+  writeRating?(competitor: Competitor, key: string, value: number): Competitor;
+}
+
+/** Read a rating through the sport, falling back to the stored value. */
+export function readRating(sport: SportDefinition, competitor: Competitor, key: string): number {
+  return sport.readRating ? sport.readRating(competitor, key) : (competitor.ratings[key] ?? 70);
+}
+
+/** Write a rating through the sport, falling back to the stored value. */
+export function writeRating(sport: SportDefinition, competitor: Competitor, key: string, value: number): Competitor {
+  return sport.writeRating
+    ? sport.writeRating(competitor, key, value)
+    : { ...competitor, ratings: { ...competitor.ratings, [key]: value } };
 }
 
 /**

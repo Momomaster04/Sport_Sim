@@ -6,6 +6,7 @@ import {
   type LiveSim,
   type SportDefinition,
 } from '@sportsim/core';
+import { STYLES, styleOf } from '@sportsim/football';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, CardHeader, EmptyState, TeamDot } from './ui';
 
@@ -113,7 +114,10 @@ export function LiveView({ sport, competitors }: Props) {
   return (
     <div className="space-y-5">
       <Card>
-        <CardHeader title="Fixture" subtitle="Pick a matchup, then kick off" />
+        <CardHeader
+          title="Fixture"
+          subtitle={sides[0]?.venue ? `At ${sides[0].venue.name}` : 'Pick a matchup, then kick off'}
+        />
         <div className="grid gap-3 px-5 py-4 md:grid-cols-[1fr_auto_1fr_auto]">
           <TeamPicker label="Home" value={homeId} onChange={setHomeId} competitors={competitors} />
           <div className="hidden items-end pb-2 text-xs text-emerald-100/35 md:flex">vs</div>
@@ -281,6 +285,12 @@ function TeamPicker({
   );
 }
 
+/** A one-line description of how a side is set up, for under its name. */
+function setUp(competitor: Competitor | undefined): string | null {
+  if (!competitor?.manager) return null;
+  return `${STYLES[styleOf(competitor)].label} · ${competitor.manager.name}`;
+}
+
 function TeamScore({
   competitor,
   score,
@@ -297,6 +307,7 @@ function TeamScore({
         <span className="truncate text-sm text-emerald-100/70">{competitor?.name ?? '—'}</span>
       </span>
       <span className="nums text-5xl font-bold text-white">{score}</span>
+      {setUp(competitor) ? <span className="text-[11px] text-emerald-100/40">{setUp(competitor)}</span> : null}
     </div>
   );
 }

@@ -151,6 +151,24 @@ function parseCompetitor(value: unknown, index: number): Competitor | undefined 
   };
 
   if (typeof raw.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(raw.color)) competitor.color = raw.color;
+
+  if (typeof raw.manager === 'object' && raw.manager !== null) {
+    const manager = raw.manager as Record<string, unknown>;
+    if (typeof manager.name === 'string' && manager.name.trim()) {
+      competitor.manager = { name: manager.name.trim().slice(0, 60), ratings: asRatings(manager.ratings) };
+      // Kept as written: the sport decides what a style means, and treats one
+      // it does not know as balanced.
+      if (typeof manager.style === 'string') competitor.manager.style = manager.style.slice(0, 30);
+    }
+  }
+
+  if (typeof raw.venue === 'object' && raw.venue !== null) {
+    const venue = raw.venue as Record<string, unknown>;
+    if (typeof venue.name === 'string' && venue.name.trim()) {
+      competitor.venue = { name: venue.name.trim().slice(0, 80) };
+      if (typeof venue.capacity === 'number' && venue.capacity > 0) competitor.venue.capacity = Math.round(venue.capacity);
+    }
+  }
   if (Array.isArray(raw.squad)) {
     const squad = raw.squad.flatMap((entry, slot) => {
       const player = parsePlayer(entry, slot, id);

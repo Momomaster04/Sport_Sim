@@ -1,4 +1,5 @@
 import { Rng, readRating, writeRating, type Competitor, type Fixture, type SportDefinition } from '@sportsim/core';
+import { STYLES, STYLE_IDS, styleOf, type StyleId } from '@sportsim/football';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, CardHeader, Stat, TeamDot } from './ui';
 
@@ -67,6 +68,7 @@ export function SandboxView({ sport, competitors }: Props) {
   const [awayId, setAwayId] = useState(competitors[1]?.id ?? '');
   const [runs, setRuns] = useState<number>(RUN_SIZES[1]);
   const [ratings, setRatings] = useState<Record<string, Record<string, number>>>({});
+  const [styles, setStyles] = useState<Record<string, StyleId>>({});
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
@@ -78,10 +80,13 @@ export function SandboxView({ sport, competitors }: Props) {
     if (!team) return undefined;
     // Apply each override through the sport, which moves the players behind a
     // derived rating rather than editing a number nothing reads.
-    return Object.entries(ratings[id] ?? {}).reduce(
+    const rated = Object.entries(ratings[id] ?? {}).reduce(
       (current, [key, value]) => writeRating(sport, current, key, value),
       team,
     );
+    // A style chosen here overrides the manager's, so any matchup can be tried.
+    const style = styles[id];
+    return style ? { ...rated, manager: { ...(rated.manager ?? { name: 'Sandbox' }), style } } : rated;
   };
 
   const home = withOverrides(homeId);
@@ -89,7 +94,7 @@ export function SandboxView({ sport, competitors }: Props) {
   const sameTeam = homeId === awayId;
 
   // Any change to the matchup or the ratings invalidates the last batch.
-  useEffect(() => setOutcome(null), [homeId, awayId, ratings, runs]);
+  useEffect(() => setOutcome(null), [homeId, awayId, ratings, styles, runs]);
 
   function run() {
     if (!home || !away || sameTeam) return;
@@ -130,6 +135,23 @@ export function SandboxView({ sport, competitors }: Props) {
                   </option>
                 ))}
               </select>
+
+              {sport.id === 'football' && team ? (
+                <label className="block" title={STYLES[styleOf(team)].summary}>
+                  <span className="text-xs tracking-wider text-emerald-100/50 uppercase">Style</span>
+                  <select
+                    value={styleOf(team)}
+                    onChange={(event) => setStyles((current) => ({ ...current, [id]: event.target.value as StyleId }))}
+                    className="mt-1.5 w-full rounded-lg border border-pitch-700/70 bg-pitch-800 px-3 py-2 text-sm text-emerald-50 focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    {STYLE_IDS.map((style) => (
+                      <option key={style} value={style}>
+                        {STYLES[style].label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
 
               {sport.ratingKeys.map((rating) => {
                 // Show the override while dragging, so the slider does not jump

@@ -7,7 +7,17 @@ import {
   type PlayerPosition,
   type SportDefinition,
 } from '@sportsim/core';
-import { ATTRIBUTE_GROUPS, ATTRIBUTE_INFO, attributesOf, generateSquad, overall } from '@sportsim/football';
+import {
+  ATTRIBUTE_GROUPS,
+  ATTRIBUTE_INFO,
+  STYLES,
+  STYLE_IDS,
+  attributesOf,
+  generateSquad,
+  overall,
+  styleOf,
+  type StyleId,
+} from '@sportsim/football';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { cloneDataset, deleteDataset, exportDataset, importDataset, saveDataset } from '../datasets';
 import { Button, Card, CardHeader, EmptyState, TeamDot } from './ui';
@@ -66,6 +76,36 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
   }
 
   /** Change one club rating through the sport, which moves the players behind it. */
+  /** Change part of a club's manager, keeping the rest of him as he was. */
+  function updateManager(clubId: string, patch: { name?: string; style?: StyleId; tactics?: number }) {
+    setDraft((current) => ({
+      ...current,
+      competitors: current.competitors.map((club) => {
+        if (club.id !== clubId) return club;
+        const manager = club.manager ?? { name: '' };
+        return {
+          ...club,
+          manager: {
+            ...manager,
+            ...(patch.name !== undefined ? { name: patch.name } : {}),
+            ...(patch.style !== undefined ? { style: patch.style } : {}),
+            ratings: { ...(manager.ratings ?? {}), ...(patch.tactics !== undefined ? { tactics: patch.tactics } : {}) },
+          },
+        };
+      }),
+    }));
+  }
+
+  /** Home and away strength are plain club ratings, not derived from the squad. */
+  function updateGround(clubId: string, key: 'home' | 'away', value: number) {
+    setDraft((current) => ({
+      ...current,
+      competitors: current.competitors.map((club) =>
+        club.id === clubId ? { ...club, ratings: { ...club.ratings, [key]: Math.min(99, Math.max(1, value)) } } : club,
+      ),
+    }));
+  }
+
   function updateClubRating(clubId: string, key: string, value: number) {
     setDraft((current) => ({
       ...current,
@@ -209,7 +249,7 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
             subtitle={`${draft.competitors.length} clubs`}
           />
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[32rem] text-sm">
+            <table className="w-full min-w-[56rem] text-sm">
               <thead>
                 <tr className="text-[11px] tracking-wider text-emerald-100/40 uppercase">
                   <th className="py-2 pl-5 text-left font-medium">Club</th>
@@ -223,6 +263,19 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
                       {rating.label}
                     </th>
                   ))}
+                  <th className="px-2 py-2 text-left font-medium">Manager</th>
+                  <th className="px-2 py-2 text-left font-medium" title="How the manager sets the side up to play">
+                    Style
+                  </th>
+                  <th className="px-2 py-2 text-right font-medium" title="How well the manager gets his side to play its style">
+                    Tac
+                  </th>
+                  <th className="px-2 py-2 text-right font-medium" title="How much lift the home ground gives. 50 is the league norm">
+                    Home
+                  </th>
+                  <th className="px-2 py-2 text-right font-medium" title="How well the side holds up away from home. 50 is the league norm">
+                    Away
+                  </th>
                   <th className="py-2 pr-5 text-right font-medium">Squad</th>
                 </tr>
               </thead>
@@ -262,6 +315,48 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
                           disabled={readOnly}
                           onChange={(event) => updateClubRating(club.id, rating.key, Number(event.target.value))}
                           className="nums w-14 rounded bg-transparent px-1 py-0.5 text-right text-emerald-100/80 enabled:hover:bg-pitch-800 focus-visible:outline-1 focus-visible:outline-accent"
+                        />
+                      </td>
+                    ))}
+                    <td className="px-2 py-1.5">
+                      <input
+                        value={club.manager?.name ?? ''}
+                        placeholder="Manager"
+                        disabled={readOnly}
+                        onChange={(event) => updateManager(club.id, { name: event.target.value })}
+                        title={club.venue ? `Plays at ${club.venue.name}` : undefined}
+                        className="w-32 rounded bg-transparent px-1 py-0.5 text-emerald-100/80 disabled:text-emerald-100/60 enabled:hover:bg-pitch-800 focus-visible:outline-1 focus-visible:outline-accent"
+                      />
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <select
+                        value={styleOf(club)}
+                        disabled={readOnly}
+                        title={STYLES[styleOf(club)].summary}
+                        onChange={(event) => updateManager(club.id, { style: event.target.value as StyleId })}
+                        className="rounded bg-transparent px-1 py-0.5 text-xs text-emerald-100/75 enabled:hover:bg-pitch-800"
+                      >
+                        {STYLE_IDS.map((style) => (
+                          <option key={style} value={style} className="bg-pitch-800">
+                            {STYLES[style].label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    {(['tactics', 'home', 'away'] as const).map((key) => (
+                      <td key={key} className="px-2 py-1.5 text-right">
+                        <input
+                          type="number"
+                          min={1}
+                          max={99}
+                          value={key === 'tactics' ? (club.manager?.ratings?.tactics ?? 75) : (club.ratings[key] ?? 50)}
+                          disabled={readOnly}
+                          onChange={(event) => {
+                            const value = Number(event.target.value);
+                            if (key === 'tactics') updateManager(club.id, { tactics: Math.min(99, Math.max(1, value)) });
+                            else updateGround(club.id, key, value);
+                          }}
+                          className="nums w-12 rounded bg-transparent px-1 py-0.5 text-right text-emerald-100/80 enabled:hover:bg-pitch-800 focus-visible:outline-1 focus-visible:outline-accent"
                         />
                       </td>
                     ))}

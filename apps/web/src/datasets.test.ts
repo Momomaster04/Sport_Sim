@@ -108,6 +108,31 @@ describe('parseDataset', () => {
   });
 });
 
+describe('parseDataset managers and grounds', () => {
+  it('keeps a manager, his style and ratings, and the ground', () => {
+    const league = parseDataset({
+      name: 'With Identity',
+      competitors: [
+        { name: 'Home Side', manager: { name: 'A Coach', style: 'lowBlock', ratings: { tactics: 81 } }, venue: { name: 'The Ground', capacity: 30000 } },
+        { name: 'Away Side' },
+      ],
+    });
+    const club = league?.competitors[0];
+    expect(club?.manager).toEqual({ name: 'A Coach', style: 'lowBlock', ratings: { tactics: 81 } });
+    expect(club?.venue).toEqual({ name: 'The Ground', capacity: 30000 });
+    expect(league?.competitors[1]?.manager).toBeUndefined();
+  });
+
+  it('drops a manager or ground with no name', () => {
+    const league = parseDataset({
+      name: 'Nameless',
+      competitors: [{ name: 'A', manager: { style: 'direct' }, venue: { capacity: 100 } }, { name: 'B' }],
+    });
+    expect(league?.competitors[0]?.manager).toBeUndefined();
+    expect(league?.competitors[0]?.venue).toBeUndefined();
+  });
+});
+
 describe('exportDataset', () => {
   it('round trips through JSON', () => {
     const league = parseDataset({ ...minimal, season: '2025/26' });

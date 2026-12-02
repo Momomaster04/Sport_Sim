@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { attributesOf, overall } from './attributes';
 import { PREMIER_LEAGUE_2025_26 } from './data/premier-league-2025-26';
+import { HEIGHTS_2025_26 } from './data/premier-league-2025-26-heights';
 import { footballCompetitors, footballLeague } from './league';
 import { buildPlayer, type PlayerSpec } from './real';
 import { startingEleven } from './squad';
@@ -58,6 +59,31 @@ describe('Premier League 2025/26 data', () => {
   });
 });
 
+describe('Premier League 2025/26 heights', () => {
+  const names = new Set(Object.values(PREMIER_LEAGUE_2025_26).flatMap((specs) => specs.map(([name]) => name)));
+
+  it('has a height for every player in the squads', () => {
+    for (const name of names) expect(HEIGHTS_2025_26[name], `no height for ${name}`).toBeDefined();
+  });
+
+  it('only lists heights for players who are in the squads', () => {
+    // A name spelt differently here would silently fall back to a made-up height.
+    for (const name of Object.keys(HEIGHTS_2025_26)) expect(names.has(name), `${name} is not in any squad`).toBe(true);
+  });
+
+  it('keeps every height believable', () => {
+    for (const [name, height] of Object.entries(HEIGHTS_2025_26)) {
+      expect(height, name).toBeGreaterThanOrEqual(160);
+      expect(height, name).toBeLessThanOrEqual(210);
+    }
+  });
+
+  it('puts the listed height on the built player', () => {
+    const vanDijk = league.competitors.find((club) => club.id === 'liverpool')!.squad!.find((p) => p.name === 'Virgil van Dijk')!;
+    expect(vanDijk.height).toBe(193);
+  });
+});
+
 describe('buildPlayer', () => {
   it('builds the same player every time', () => {
     const spec: PlayerSpec = ['Test Player', 'FW', 25, 80, ['pace']];
@@ -77,6 +103,14 @@ describe('buildPlayer', () => {
 
     expect(overall(plain)).toBe(overall(quick));
     expect(attributesOf(quick).pace).toBeGreaterThan(attributesOf(plain).pace);
+  });
+
+  it('makes a taller player better in the air, rating for rating', () => {
+    const short = buildPlayer('club', ['Air Test', 'DF', 26, 80], 172);
+    const tall = buildPlayer('club', ['Air Test', 'DF', 26, 80], 196);
+    expect(attributesOf(tall).jumping).toBeGreaterThan(attributesOf(short).jumping);
+    expect(attributesOf(tall).agility).toBeLessThan(attributesOf(short).agility);
+    expect(overall(tall)).toBe(overall(short));
   });
 
   it('makes discipline tags move aggression in opposite directions', () => {

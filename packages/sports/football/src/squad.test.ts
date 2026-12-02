@@ -245,6 +245,26 @@ describe('attributes', () => {
   });
 });
 
+describe('physical attributes added later', () => {
+  it('derives them from what an older saved player already has', () => {
+    // Saved with the full set from before acceleration, agility and jumping existed.
+    const older = { id: 'older', name: 'Older Save', position: 'FW' as const, ratings: { finishing: 80, pace: 88, dribbling: 76, heading: 60, strength: 70 } };
+    const attributes = attributesOf(older);
+    expect(attributes.acceleration).toBe(88);
+    expect(attributes.agility).toBe(82);
+    expect(attributes.jumping).toBe(65);
+  });
+
+  it('gives generated keepers more height than generated forwards on average', () => {
+    const all = withSquads(footballCompetitors()).flatMap((club) => club.squad ?? []);
+    const mean = (position: string) => {
+      const group = all.filter((player) => player.position === position);
+      return group.reduce((sum, player) => sum + (player.height ?? 0), 0) / group.length;
+    };
+    expect(mean('GK')).toBeGreaterThan(mean('FW') + 5);
+  });
+});
+
 describe('unit ratings', () => {
   const [club] = withSquads([liverpool!]);
 

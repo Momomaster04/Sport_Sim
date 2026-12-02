@@ -1,6 +1,6 @@
 import { Rng, type Player, type PlayerPosition } from '@sportsim/core';
 import { pinOverall, type AttributeKey } from './attributes';
-import { generateAttributes } from './squad';
+import { generateAttributes, generateHeight } from './squad';
 
 /**
  * Style tags describe what kind of player someone is, beyond how good he is.
@@ -77,10 +77,12 @@ function clamp(value: number): number {
  * rating given. Seeded from his club and name, so he comes out the same every
  * time and his id is stable for saves.
  */
-export function buildPlayer(clubId: string, [name, position, age, rating, tags = []]: PlayerSpec): Player {
+export function buildPlayer(clubId: string, [name, position, age, rating, tags = []]: PlayerSpec, knownHeight?: number): Player {
   const id = `${clubId}-${slug(name)}`;
   const rng = new Rng(`real:${id}`);
-  const ratings: Record<string, number> = generateAttributes(position, rating, age, rng);
+  // A known height is used as is; otherwise one is drawn for the position.
+  const height = knownHeight ?? generateHeight(position, rng);
+  const ratings: Record<string, number> = generateAttributes(position, rating, age, rng, height);
 
   for (const tag of tags) {
     for (const [key, change] of Object.entries(TAG_EFFECTS[tag])) {
@@ -88,9 +90,14 @@ export function buildPlayer(clubId: string, [name, position, age, rating, tags =
     }
   }
 
-  return pinOverall({ id, name, position, age, ratings }, rating);
+  return pinOverall({ id, name, position, age, height, ratings }, rating);
 }
 
-export function buildSquad(clubId: string, specs: readonly PlayerSpec[]): Player[] {
-  return specs.map((spec) => buildPlayer(clubId, spec));
+/** Build a squad, taking each player's height from the table where it is known. */
+export function buildSquad(
+  clubId: string,
+  specs: readonly PlayerSpec[],
+  heights: Readonly<Record<string, number>> = {},
+): Player[] {
+  return specs.map((spec) => buildPlayer(clubId, spec, heights[spec[0]]));
 }

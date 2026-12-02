@@ -63,8 +63,33 @@ function clamp(value: number): number {
   return Math.round(Math.min(99, Math.max(1, value)));
 }
 
-/** Generate one player's full attribute set around a quality level. */
-export function generateAttributes(position: PlayerPosition, base: number, age: number, rng: Rng): Record<AttributeKey, number> {
+/** Typical height by position, in centimetres, as mean and spread. */
+const HEIGHTS: Record<PlayerPosition, [number, number]> = {
+  GK: [191, 4],
+  DF: [185, 5],
+  MF: [179, 5],
+  FW: [181, 6],
+};
+
+/** A plausible height for a player in a position. */
+export function generateHeight(position: PlayerPosition, rng: Rng): number {
+  const [mean, spread] = HEIGHTS[position];
+  return Math.round(Math.min(205, Math.max(160, rng.normal(mean, spread))));
+}
+
+/**
+ * Generate one player's full attribute set around a quality level.
+ *
+ * Height shapes the physical side: a tall player tends to head the ball and
+ * jump better, and to turn a little less sharply.
+ */
+export function generateAttributes(
+  position: PlayerPosition,
+  base: number,
+  age: number,
+  rng: Rng,
+  height = 181,
+): Record<AttributeKey, number> {
   const profile = GENERATION_PROFILES[position];
   const ratings = {} as Record<AttributeKey, number>;
 
@@ -84,6 +109,11 @@ export function generateAttributes(position: PlayerPosition, base: number, age: 
     ratings.finishing += style;
     ratings.vision -= style * 0.6;
   }
+
+  const tall = height - 182;
+  ratings.heading += tall * 0.35;
+  ratings.jumping += tall * 0.25;
+  ratings.agility -= tall * 0.2;
 
   ratings.aggression = 50 + (position === 'DF' || position === 'MF' ? 5 : 0) + rng.normal(0, 11);
   ratings.consistency = 50 + (base - 50) * 0.45 + rng.normal(0, 7);
@@ -121,6 +151,7 @@ export function generateSquad(club: Competitor, seed = 'squad'): Player[] {
           : unit - centre - BENCH_DROP - (depth - starters) * BENCH_STEP[position];
       const base = level + rng.normal(0, 2.5);
       const age = rng.int(18, 35);
+      const height = generateHeight(position, rng);
 
       players.push({
         id: `${club.id}-p${shirt}`,
@@ -128,7 +159,8 @@ export function generateSquad(club: Competitor, seed = 'squad'): Player[] {
         position,
         number: shirt,
         age,
-        ratings: generateAttributes(position, base, age, rng),
+        height,
+        ratings: generateAttributes(position, base, age, rng, height),
       });
       shirt += 1;
     }

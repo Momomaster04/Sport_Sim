@@ -9,7 +9,7 @@ import type {
   Rng,
   SimEvent,
 } from '@sportsim/core';
-import { attributesOf, type Attributes } from './attributes';
+import { attributesOf, heightScore, type Attributes } from './attributes';
 import { generateSquad, startingEleven } from './squad';
 
 /**
@@ -459,9 +459,9 @@ export class FullMatch implements LiveSim {
 
     if (choice === 'throughBall') {
       const attack = a.vision * 0.6 + a.passing * 0.4;
-      const cover = d.positioning * 0.7 + d.pace * 0.3;
+      const cover = d.positioning * 0.65 + d.pace * 0.25 + d.acceleration * 0.1;
       if (this.pass(carrier, BIAS.throughBall, attack, cover)) {
-        const runner = this.pick(this.possessor, { FW: 1, MF: 0.6 }, carrier, (x) => x.pace * 0.5 + x.finishing * 0.5);
+        const runner = this.pick(this.possessor, { FW: 1, MF: 0.6 }, carrier, (x) => x.pace * 0.35 + x.acceleration * 0.2 + x.finishing * 0.45);
         if (runner) return this.shoot('through', runner, carrier);
       }
       return this.lose(closer, 'interception', 0);
@@ -493,12 +493,13 @@ export class FullMatch implements LiveSim {
     this.teams[this.possessor].passes += 1;
 
     const keeper = this.keeper(this.other);
-    const defence = closer.attributes.heading * 0.6 + (keeper?.attributes.commandOfArea ?? 50) * 0.4;
+    const claim = keeper ? keeper.attributes.commandOfArea * 0.8 + heightScore(keeper.player.height) * 0.2 : 50;
+    const defence = this.aerial(closer) * 0.6 + claim * 0.4;
 
     if (this.duel(BIAS.cross, crosser.attributes.crossing, defence)) {
       this.bump(crosser, 'passesCompleted');
       this.teams[this.possessor].passesCompleted += 1;
-      const target = this.pick(this.possessor, { FW: 1, MF: 0.4, DF: 0.35 }, crosser, (x) => x.heading * 0.7 + x.strength * 0.3);
+      const target = this.pick(this.possessor, { FW: 1, MF: 0.4, DF: 0.35 }, crosser, (_, entry) => this.aerial(entry));
       if (target) return this.shoot('header', target, crosser);
     }
 
@@ -519,7 +520,7 @@ export class FullMatch implements LiveSim {
     this.emit({ t: this.minute, type: 'corner', competitorId: team.id, label: `${team.short} win a corner` });
 
     if (taker && this.rng.chance(0.35)) {
-      const target = this.pick(this.possessor, { DF: 1, FW: 0.9, MF: 0.35 }, taker, (x) => x.heading * 0.6 + x.strength * 0.4);
+      const target = this.pick(this.possessor, { DF: 1, FW: 0.9, MF: 0.35 }, taker, (_, entry) => this.aerial(entry));
       if (target) return this.shoot('corner', target, taker);
     }
     this.turnover(0);
@@ -561,8 +562,8 @@ export class FullMatch implements LiveSim {
     const skill = {
       through: s.finishing * 0.5 + s.composure * 0.5,
       open: s.finishing * 0.7 + s.composure * 0.3,
-      header: s.heading * 0.7 + s.strength * 0.3,
-      corner: s.heading * 0.7 + s.strength * 0.3,
+      header: this.aerial(shooter),
+      corner: this.aerial(shooter),
       long: s.finishing * 0.6 + s.composure * 0.2 + s.strength * 0.2,
       freekick: s.finishing * 0.5 + s.composure * 0.3 + s.vision * 0.2,
       rebound: s.finishing * 0.6 + s.composure * 0.4,
@@ -574,7 +575,7 @@ export class FullMatch implements LiveSim {
           through: k.oneOnOnes,
           header: k.commandOfArea * 0.5 + k.reflexes * 0.5,
           corner: k.commandOfArea * 0.5 + k.reflexes * 0.5,
-        }[kind as 'through' | 'header' | 'corner'] ?? k.reflexes
+        }[kind as 'through' | 'header' | 'corner'] ?? k.reflexes * 0.85 + k.agility * 0.15
       : 20;
 
     // Penalties barely depend on the players: the spot does most of the work.
@@ -719,7 +720,8 @@ export class FullMatch implements LiveSim {
    * passing is what lets pass accuracy and turnovers both look right.
    */
   private dispossessed(carrier: OnPitch, closer: OnPitch, bias: number, zoneForWinner: Zone): boolean {
-    const hold = carrier.attributes.dribbling * 0.4 + carrier.attributes.composure * 0.4 + carrier.attributes.strength * 0.2;
+    const c = carrier.attributes;
+    const hold = c.dribbling * 0.3 + c.agility * 0.15 + c.composure * 0.35 + c.strength * 0.2;
     const win = closer.attributes.workRate * 0.5 + closer.attributes.tackling * 0.3 + closer.attributes.pace * 0.2;
     // The edge helps the side on the ball keep it.
     if (!this.rng.chance(logistic(bias + DUEL_SCALE * saturate(win - hold - this.edge() + this.block())))) return false;
@@ -730,12 +732,21 @@ export class FullMatch implements LiveSim {
     return true;
   }
 
-  private carryRating(a: Attributes): number {
-    return a.dribbling * 0.6 + a.pace * 0.4;
+  /**
+   * How good a player is in the air: timing and technique, how high he gets,
+   * how strong he is in the challenge, and how tall he is to start with.
+   */
+  private aerial(entry: OnPitch): number {
+    const a = entry.attributes;
+    return a.heading * 0.45 + a.jumping * 0.3 + a.strength * 0.1 + heightScore(entry.player.height) * 0.15;
   }
 
-  private tackleRating(d: Attributes): number {
-    return d.tackling * 0.6 + d.pace * 0.25 + d.strength * 0.15;
+  private carryRating(a: Readonly<Attributes>): number {
+    return a.dribbling * 0.45 + a.agility * 0.2 + a.acceleration * 0.2 + a.pace * 0.15;
+  }
+
+  private tackleRating(d: Readonly<Attributes>): number {
+    return d.tackling * 0.55 + d.acceleration * 0.15 + d.pace * 0.15 + d.strength * 0.15;
   }
 
   /** The ball is won cleanly; the winner's side takes over in the given zone of their own. */
@@ -764,7 +775,8 @@ export class FullMatch implements LiveSim {
     const chasing = Math.max(0, this.mentality(this.other));
     const pace = (side: Side, positions: PlayerPosition[]) => {
       const group = this.active(side).filter((entry) => positions.includes(entry.player.position));
-      return group.length ? group.reduce((sum, entry) => sum + entry.attributes.pace, 0) / group.length : 50;
+      const speed = (entry: OnPitch) => entry.attributes.pace * 0.6 + entry.attributes.acceleration * 0.4;
+      return group.length ? group.reduce((sum, entry) => sum + speed(entry), 0) / group.length : 50;
     };
     const race = (pace(this.possessor, ['FW']) - pace(this.other, ['DF'])) / 100;
     const chance = clamp(COUNTER_RATE * (1 + 0.6 * chasing) * (1 + race), 0.02, 0.45);
@@ -884,7 +896,7 @@ export class FullMatch implements LiveSim {
     side: Side,
     weights: Weights,
     exclude?: OnPitch,
-    quality?: (attributes: Attributes) => number,
+    quality?: (attributes: Readonly<Attributes>, entry: OnPitch) => number,
   ): OnPitch | undefined {
     const pool = this.active(side).filter((entry) => entry !== exclude && (weights[entry.player.position] ?? 0) > 0);
     if (pool.length === 0) return undefined;
@@ -892,7 +904,7 @@ export class FullMatch implements LiveSim {
     return this.rng.weighted(pool, (entry) => {
       const positional = weights[entry.player.position] ?? 0;
       if (!quality) return positional;
-      return positional * (quality(entry.attributes) / 100);
+      return positional * (quality(entry.attributes, entry) / 100);
     });
   }
 

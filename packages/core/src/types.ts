@@ -30,6 +30,8 @@ export interface Player {
   number?: number;
   /** Age in years, used for ageing and progression between seasons. */
   age?: number;
+  /** Height in centimetres, where the sport uses it. */
+  height?: number;
   /** True when a person entered this player rather than the generator. */
   custom?: boolean;
 }

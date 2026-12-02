@@ -8,9 +8,18 @@ import {
   type Fixture,
 } from '@sportsim/core';
 import { describe, expect, it } from 'vitest';
-import { football } from './index';
+import { ATTRIBUTE_KEYS, attributesOf, isLegacy, overall, quickRatings } from './attributes';
+import { football, footballQuick } from './index';
 import { footballCompetitors, footballLeague } from './league';
-import { effectiveRatings, generateSquad, startingEleven, withSquads } from './squad';
+import {
+  effectiveRatings,
+  generateSquad,
+  setUnitRating,
+  shiftUnit,
+  startingEleven,
+  unitRatings,
+  withSquads,
+} from './squad';
 
 const clubs = footballCompetitors();
 const liverpool = clubs.find((club) => club.id === 'liverpool');
@@ -46,8 +55,10 @@ describe('generateSquad', () => {
   it('keeps every rating inside its bounds', () => {
     for (const club of clubs) {
       for (const player of generateSquad(club)) {
+        // Outfielders' goalkeeping attributes sit deliberately low, so the
+        // floor is the scale's own rather than a playable-standard minimum.
         for (const value of Object.values(player.ratings)) {
-          expect(value).toBeGreaterThanOrEqual(35);
+          expect(value).toBeGreaterThanOrEqual(1);
           expect(value).toBeLessThanOrEqual(99);
         }
         expect(player.age).toBeGreaterThanOrEqual(18);
@@ -61,7 +72,7 @@ describe('generateSquad', () => {
     const weak = generateSquad(burnley!);
 
     const mean = (squad: typeof strong) =>
-      squad.reduce((sum, player) => sum + (player.ratings.physical ?? 0), 0) / squad.length;
+      squad.reduce((sum, player) => sum + overall(player), 0) / squad.length;
 
     expect(mean(strong)).toBeGreaterThan(mean(weak));
   });
@@ -142,8 +153,8 @@ describe('player stats', () => {
     }
   });
 
-  it('records no player lines for clubs without squads', () => {
-    const result = football.simulate(fixture, [liverpool!, burnley!], new Rng('bare'));
+  it('records no player lines for clubs without squads in the quick engine', () => {
+    const result = footballQuick.simulate(fixture, [liverpool!, burnley!], new Rng('bare'));
     expect(result.players).toBeUndefined();
   });
 
@@ -175,5 +186,93 @@ describe('player stats', () => {
       0,
     );
     expect(goals).toBe(scored);
+  });
+});
+
+describe('attributes', () => {
+  it('generates every attribute for every player', () => {
+    for (const player of generateSquad(liverpool!)) {
+      for (const key of ATTRIBUTE_KEYS) {
+        expect(player.ratings[key]).toBeGreaterThanOrEqual(1);
+        expect(player.ratings[key]).toBeLessThanOrEqual(99);
+      }
+    }
+  });
+
+  it('builds players that fit their position', () => {
+    const squad = generateSquad(liverpool!);
+    const keeper = squad.find((player) => player.position === 'GK')!;
+    const striker = squad.find((player) => player.position === 'FW')!;
+
+    expect(keeper.ratings.reflexes!).toBeGreaterThan(striker.ratings.reflexes!);
+    expect(striker.ratings.finishing!).toBeGreaterThan(keeper.ratings.finishing!);
+  });
+
+  it('builds each unit from the matching club rating', () => {
+    const lopsided = { ...burnley!, ratings: { attack: 90, midfield: 60, defence: 60 } };
+    const units = unitRatings({ ...lopsided, squad: generateSquad(lopsided) });
+    expect(units.attack).toBeGreaterThan(units.midfield + 10);
+    expect(units.attack).toBeGreaterThan(units.defence + 10);
+  });
+
+  it('converts a squad saved with the original five ratings', () => {
+    const legacy = {
+      id: 'old-1',
+      name: 'Old Format',
+      position: 'FW' as const,
+      ratings: { attack: 85, creativity: 70, defending: 40, physical: 75, keeping: 20 },
+    };
+
+    expect(isLegacy(legacy)).toBe(true);
+    const attributes = attributesOf(legacy);
+    for (const key of ATTRIBUTE_KEYS) expect(attributes[key]).toBeGreaterThanOrEqual(1);
+    // The old attack rating should carry straight through to finishing.
+    expect(Math.abs(attributes.finishing - 85)).toBeLessThanOrEqual(8);
+    // And the conversion must be repeatable.
+    expect(attributesOf(legacy)).toEqual(attributes);
+  });
+
+  it('hands legacy ratings to the quick engine untouched', () => {
+    const legacy = { id: 'old-2', name: 'Old', position: 'MF' as const, ratings: { attack: 70, creativity: 80, defending: 60, physical: 65, keeping: 20 } };
+    expect(quickRatings(legacy)).toEqual({ attack: 70, creativity: 80, defending: 60, physical: 65, keeping: 20 });
+  });
+
+  it('fills any attribute a hand-edited player is missing', () => {
+    const partial = { id: 'p', name: 'Partial', position: 'DF' as const, ratings: { finishing: 40, tackling: 80 } };
+    const attributes = attributesOf(partial);
+    expect(attributes.tackling).toBe(80);
+    expect(attributes.pace).toBe(50);
+  });
+});
+
+describe('unit ratings', () => {
+  const [club] = withSquads([liverpool!]);
+
+  it('reads a club as stronger than a weaker one in every unit', () => {
+    const strong = unitRatings(club!);
+    const weak = unitRatings(withSquads([burnley!])[0]!);
+    expect(strong.attack).toBeGreaterThan(weak.attack);
+    expect(strong.defence).toBeGreaterThan(weak.defence);
+  });
+
+  it('moves a unit when its players are shifted, and leaves the others alone', () => {
+    const before = unitRatings(club!);
+    const after = unitRatings(shiftUnit(club!, 'attack', 6));
+    expect(after.attack).toBeGreaterThan(before.attack + 4);
+    expect(after.midfield).toBe(before.midfield);
+    expect(after.defence).toBe(before.defence);
+  });
+
+  it('can set a unit to a target rating', () => {
+    const adjusted = setUnitRating(club!, 'defence', 60);
+    expect(Math.abs(unitRatings(adjusted).defence - 60)).toBeLessThanOrEqual(2);
+  });
+
+  it('leaves aggression and the hidden attributes alone when shifting', () => {
+    const shifted = shiftUnit(club!, 'midfield', 10);
+    const before = club!.squad!.find((player) => player.position === 'MF')!;
+    const after = shifted.squad!.find((player) => player.id === before.id)!;
+    expect(after.ratings.aggression).toBe(attributesOf(before).aggression);
+    expect(after.ratings.injuryProneness).toBe(attributesOf(before).injuryProneness);
   });
 });

@@ -11,7 +11,8 @@ import {
 } from '@sportsim/core';
 import { describe, expect, it } from 'vitest';
 import { FootballMatch } from './engine';
-import { football } from './index';
+// These cover the quick engine; the full engine has its own suite in full.test.ts.
+import { footballQuick as football } from './index';
 
 const fixture: Fixture = { id: 'test-match', round: 1, competitorIds: ['home', 'away'] };
 
@@ -103,7 +104,7 @@ describe('FootballMatch', () => {
   });
 });
 
-describe('football calibration', () => {
+describe('quick engine calibration', () => {
   const SAMPLE = 2000;
 
   it('lands total goals per game in a realistic band', () => {
@@ -161,7 +162,7 @@ describe('football calibration', () => {
   });
 });
 
-describe('football season', () => {
+describe('quick engine season', () => {
   it('plays a full twenty team season', () => {
     const season = playSeason(football, createSeason(football, { seed: 'season-test' }));
 

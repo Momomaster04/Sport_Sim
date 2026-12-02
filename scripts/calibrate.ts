@@ -17,7 +17,7 @@ import {
   type Competitor,
   type FixtureResult,
 } from '@sportsim/core';
-import { football, footballLeague, footballQuick, withSquads } from '@sportsim/football';
+import { STYLES, STYLE_IDS, football, footballLeague, footballQuick, generateSquad, styleOf, withSquads, type StyleId } from '@sportsim/football';
 
 function arg(name: string, fallback: string): string {
   const match = process.argv.find((value) => value.startsWith(`--${name}=`));
@@ -51,6 +51,9 @@ const TARGETS: Array<{ key: string; label: string; low: number; high: number }> 
 const sums: Record<string, number> = {};
 const add = (key: string, value: number) => (sums[key] = (sums[key] ?? 0) + value);
 
+/** Per-style totals across every season, to check each style plays like itself. */
+const byStyle = new Map<StyleId, { matches: number; possession: number; accuracy: number; scored: number; conceded: number }>();
+
 let matches = 0;
 let champions = '';
 let bottom = 0;
@@ -79,6 +82,19 @@ for (let i = 0; i < seasons; i += 1) {
     add('passes', ((home.stats.passes ?? 0) + (away.stats.passes ?? 0)) / 2);
     add('passAccuracy', ((home.stats.passAccuracy ?? 0) + (away.stats.passAccuracy ?? 0)) / 2);
     add('tackles', ((home.stats.tackles ?? 0) + (away.stats.tackles ?? 0)) / 2);
+
+    for (const [side, opponent] of [[home, away], [away, home]] as const) {
+      const club = season.competitors.find((entry) => entry.id === side.competitorId);
+      if (!club) continue;
+      const style = styleOf(club);
+      const totals = byStyle.get(style) ?? { matches: 0, possession: 0, accuracy: 0, scored: 0, conceded: 0 };
+      totals.matches += 1;
+      totals.possession += side.stats.possession ?? 0;
+      totals.accuracy += side.stats.passAccuracy ?? 0;
+      totals.scored += side.score ?? 0;
+      totals.conceded += opponent.score ?? 0;
+      byStyle.set(style, totals);
+    }
   }
 
   const table = standings(engine, season);
@@ -122,6 +138,41 @@ console.log(`${'Champion pts (avg)'.padEnd(20)}${championAvg.toFixed(1).padStart
 console.log(`\nChampions: ${champions}`);
 
 /**
+ * Each style's fingerprint. Possession and pass accuracy are what most clearly
+ * mark how a side plays; the ranges are estimates of typical Premier League
+ * patterns for sides that play each way. Goals are shown but not judged, since
+ * they depend as much on the players as on the style.
+ */
+const STYLE_TARGETS: Partial<Record<StyleId, { possession: [number, number]; accuracy: [number, number] }>> = {
+  possession: { possession: [56, 68], accuracy: [83, 91] },
+  highPress: { possession: [50, 60], accuracy: [80, 88] },
+  balanced: { possession: [45, 55], accuracy: [78, 86] },
+  counter: { possession: [38, 48], accuracy: [74, 83] },
+  direct: { possession: [38, 48], accuracy: [70, 80] },
+  lowBlock: { possession: [34, 45], accuracy: [72, 81] },
+};
+
+if (byStyle.size > 0) {
+  console.log(`
+Styles across the league`);
+  console.log(`${'Style'.padEnd(16)}${'Poss %'.padStart(8)}${'Pass %'.padStart(8)}${'Scored'.padStart(8)}${'Against'.padStart(9)}`);
+  for (const [style, totals] of [...byStyle.entries()].sort((a, b) => b[1].possession / b[1].matches - a[1].possession / a[1].matches)) {
+    const possession = totals.possession / totals.matches;
+    const accuracy = totals.accuracy / totals.matches;
+    const target = STYLE_TARGETS[style];
+    const flags: string[] = [];
+    if (target && (possession < target.possession[0] || possession > target.possession[1])) flags.push(`poss ${target.possession.join('–')}`);
+    if (target && (accuracy < target.accuracy[0] || accuracy > target.accuracy[1])) flags.push(`pass ${target.accuracy.join('–')}`);
+    misses += flags.length;
+    console.log(
+      `${STYLES[style].label.padEnd(16)}${possession.toFixed(1).padStart(8)}${accuracy.toFixed(1).padStart(8)}` +
+        `${(totals.scored / totals.matches).toFixed(2).padStart(8)}${(totals.conceded / totals.matches).toFixed(2).padStart(9)}` +
+        (flags.length ? `   <-- off (${flags.join(', ')})` : ''),
+    );
+  }
+}
+
+/**
  * How much talent matters. League averages alone cannot catch an engine where
  * the better side hammers the weaker one every week while even games balance
  * the totals out, so these play fixed matchups and check the shape of the
@@ -152,11 +203,25 @@ function club(id: string, attack: number, midfield: number, defence: number): Co
 
 const realClub = (id: string) => footballLeague().competitors.find((entry) => entry.id === id)!;
 
+/** Two sides built from one squad, so an even matchup really is even. */
+function evenPair(): [Competitor, Competitor] {
+  const [base] = withSquads([club('even', 80, 80, 80)], 'calibrate-even');
+  const copy = (id: string): Competitor => ({
+    ...base!,
+    id,
+    name: id,
+    short: id.slice(0, 3).toUpperCase(),
+    squad: base!.squad!.map((player) => ({ ...player, id: player.id.replace('even', id) })),
+  });
+  return [copy('even-home'), copy('even-away')];
+}
+const [evenHome, evenAway] = evenPair();
+
 const MATCHUPS: Matchup[] = [
   {
     label: 'Even sides (80 v 80)',
-    home: club('even-home', 80, 80, 80),
-    away: club('even-away', 80, 80, 80),
+    home: evenHome,
+    away: evenAway,
     checks: [
       { label: 'Won by 6+ %', read: (m) => m.bySixPlus, low: 0, high: 0.6 },
     ],
@@ -172,7 +237,9 @@ const MATCHUPS: Matchup[] = [
       { label: 'Top side win %', read: (m) => m.win, low: 76, high: 90 },
       { label: 'Top side goals', read: (m) => m.goalsFor, low: 1.9, high: 2.9 },
       { label: 'Bottom side goals', read: (m) => m.goalsAgainst, low: 0.4, high: 1.0 },
-      { label: 'Top side possession %', read: (m) => m.possession, low: 58, high: 70 },
+      // Liverpool play possession and Burnley a low block, so Liverpool owning
+      // most of the ball is the style matchup working, not a fault.
+      { label: 'Top side possession %', read: (m) => m.possession, low: 58, high: 76 },
       // A top side taking twenty shots to a bottom side's five is an ordinary
       // afternoon, so the ceiling sits at four to one.
       { label: 'Shot ratio', read: (m) => m.shotRatio, low: 1.8, high: 4.0 },
@@ -237,6 +304,50 @@ for (const matchup of MATCHUPS) {
     const ok = value >= check.low && value <= check.high;
     if (!ok) misses += 1;
     console.log(`  ${check.label.padEnd(22)}${value.toFixed(2).padStart(7)}   ${check.low}–${check.high} ${ok ? '' : '  <-- off'}`);
+  }
+}
+
+/**
+ * Style balance. Every style plays every other with identical squads, home
+ * and away, so talent and home advantage cancel out and only the style decides.
+ * No style should be strictly better over a season: elite sides choose
+ * possession or a press because those styles are worth it, and the swings
+ * should come from matchups. A random pairing averages about 1.37 points a
+ * game, so each style should land close to that.
+ */
+function stylesTwin(id: string, style: StyleId): Competitor {
+  const base = club('style-base', 80, 80, 80);
+  const squad = generateSquad(base, 'style-balance').map((player) => ({ ...player, id: player.id.replace('style-base', id) }));
+  return { ...base, id, name: id, short: id.slice(0, 3).toUpperCase(), squad, manager: { name: id, style, ratings: { tactics: 75 } } };
+}
+
+if (engine === football) {
+  const STYLE_RUNS = Number(arg('style-runs', '150'));
+  const points: Record<string, number> = {};
+  const played: Record<string, number> = {};
+  for (let i = 0; i < STYLE_IDS.length; i += 1) {
+    for (let j = i + 1; j < STYLE_IDS.length; j += 1) {
+      const pair = [STYLE_IDS[i]!, STYLE_IDS[j]!] as const;
+      for (const [home, away] of [pair, [pair[1], pair[0]]] as const) {
+        const sides = [stylesTwin(home, home), stylesTwin(away, away)];
+        for (let k = 0; k < STYLE_RUNS; k += 1) {
+          const result = football.simulate({ id: 'balance', round: 1, competitorIds: [home, away] }, sides, new Rng(`balance:${home}:${away}:${k}`));
+          const [h, a] = result.competitors.map((entry) => entry.score ?? 0) as [number, number];
+          points[home] = (points[home] ?? 0) + (h > a ? 3 : h === a ? 1 : 0);
+          points[away] = (points[away] ?? 0) + (a > h ? 3 : h === a ? 1 : 0);
+          played[home] = (played[home] ?? 0) + 1;
+          played[away] = (played[away] ?? 0) + 1;
+        }
+      }
+    }
+  }
+
+  console.log(`\nStyle balance (equal squads, ${STYLE_RUNS} matches each way per pairing)`);
+  for (const style of [...STYLE_IDS].sort((x, y) => points[y]! / played[y]! - points[x]! / played[x]!)) {
+    const ppg = points[style]! / played[style]!;
+    const ok = ppg >= 1.25 && ppg <= 1.5;
+    if (!ok) misses += 1;
+    console.log(`  ${STYLES[style].label.padEnd(16)}${ppg.toFixed(2).padStart(6)} pts/game   1.25–1.5 ${ok ? '' : '  <-- off'}`);
   }
 }
 

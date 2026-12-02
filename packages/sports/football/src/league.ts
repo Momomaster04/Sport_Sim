@@ -1,5 +1,6 @@
 import type { Competitor, LeagueTemplate } from '@sportsim/core';
 import { PREMIER_LEAGUE_2025_26 } from './data/premier-league-2025-26';
+import { CLUBS_2025_26 as IDENTITY_2025_26 } from './data/premier-league-2025-26-clubs';
 import { HEIGHTS_2025_26 } from './data/premier-league-2025-26-heights';
 import { buildSquad } from './real';
 import { withSquads } from './squad';
@@ -67,7 +68,16 @@ export function footballCompetitors(): Competitor[] {
 export function footballLeague(): LeagueTemplate {
   const clubs = footballCompetitors().map((club) => {
     const specs = PREMIER_LEAGUE_2025_26[club.id];
-    return specs?.length ? { ...club, squad: buildSquad(club.id, specs, HEIGHTS_2025_26) } : club;
+    const identity = IDENTITY_2025_26[club.id];
+    const withIdentity = identity
+      ? {
+          ...club,
+          ratings: { ...club.ratings, home: identity.home, away: identity.away },
+          manager: { name: identity.manager, style: identity.style, ratings: { tactics: identity.tactics } },
+          venue: { name: identity.venue, capacity: identity.capacity },
+        }
+      : club;
+    return specs?.length ? { ...withIdentity, squad: buildSquad(club.id, specs, HEIGHTS_2025_26) } : withIdentity;
   });
 
   return {

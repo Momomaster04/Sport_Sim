@@ -11,6 +11,7 @@ import type {
 } from '@sportsim/core';
 import { attributesOf, heightScore, type Attributes } from './attributes';
 import { generateSquad, startingEleven } from './squad';
+import { awayFactor, effectsFor, homeFactor, type StyleEffects } from './styles';
 
 /**
  * The full match engine.
@@ -27,16 +28,20 @@ import { generateSquad, startingEleven } from './squad';
  * calibration tests in full.test.ts fail if the output drifts away from them.
  */
 
-/** Rating points added to the home side in every duel it takes part in. */
-const HOME_EDGE = 1.1;
+/**
+ * Rating points added to the home side in every duel it takes part in, at an
+ * average ground against an average traveller. Each club's ground and away
+ * record scale it up or down.
+ */
+const HOME_EDGE = 0.905;
 /**
  * Spread of each side's on-the-day performance, in rating points. Drawn once
  * per match and applied to every duel, it is what lets a weaker side have the
  * game of its season and a favourite have an off day.
  */
-const MATCH_FORM_SD = 2.6;
+const MATCH_FORM_SD = 2.13;
 /** How sharply a rating gap tilts a duel. Per rating point, on the logit scale. */
-const DUEL_SCALE = 0.095;
+const DUEL_SCALE = 0.116;
 /**
  * Advantage in a single duel saturates. Being twenty points better does not
  * win twice as many duels as being ten points better: an outclassed defender
@@ -44,12 +49,20 @@ const DUEL_SCALE = 0.095;
  * through almost unchanged, so even matches are unaffected; only the gaps that
  * used to compound into weekly hammerings are flattened.
  */
-const ADVANTAGE_CAP = 17;
+const ADVANTAGE_CAP = 14;
 /**
  * How strongly the score changes a side's approach. A side ahead protects its
  * lead and a side behind pushes, and both grow stronger as time runs out.
  */
 const MENTALITY_PER_GOAL = 0.45;
+/**
+ * Sustained pressure. Each pass a side completes while keeping the ball in the
+ * final third pulls the defence around a little more, and makes its next
+ * attacking action a little likelier to come off, up to a limit. This is what
+ * patient possession buys: not fewer attacks, but better ones.
+ */
+const PRESSURE_STEP = 1.6;
+const PRESSURE_LIMIT = 5;
 /** How far a side protecting a lead drops deep, in rating points of resistance. */
 const LOW_BLOCK = 5;
 /**
@@ -77,13 +90,15 @@ const BIAS = {
   pressDeep: -3.9,
   pressMiddle: -2.2,
   pressFinal: -1.45,
+  /** A long ball from the back finding its man, between evenly matched players. */
+  longBall: 0.45,
 } as const;
 
 /** How often each action is chosen, by zone. Each row sums to 1. */
 const CHOICES = {
   deep: { recycle: 0.55, buildUp: 0.45 },
   middle: { recycle: 0.6, progress: 0.3, carry: 0.1 },
-  final: { recycle: 0.49, throughBall: 0.11, cross: 0.19, dribble: 0.17, longShot: 0.04, keepInFinal: 0.5 },
+  final: { recycle: 0.55, throughBall: 0.1, cross: 0.17, dribble: 0.15, longShot: 0.035, keepInFinal: 0.5 },
 } as const;
 
 /** Seconds each action takes, including the dead time around it. */
@@ -225,12 +240,18 @@ export class FullMatch implements LiveSim {
   private lastPasser: OnPitch | undefined;
   /** Set when the side on the ball is breaking against an outnumbered defence. */
   private onTheBreak = false;
+  /** Passes completed in the final third in the current spell of pressure. */
+  private pressure = 0;
   private readonly teams: [TeamState, TeamState];
   private readonly log: SimEvent[] = [];
   private produced: SimEvent[] = [];
   private readonly playerStats = new Map<string, Record<string, number>>();
   /** Each side's on-the-day swing, in rating points. */
   private readonly form: [number, number];
+  /** How each side sets out to play, scaled by its manager. */
+  private readonly styles: [StyleEffects, StyleEffects];
+  /** Home advantage for this fixture: the ground, against these visitors. */
+  private readonly homeEdge: number;
 
   constructor(
     private readonly fixture: Fixture,
@@ -239,6 +260,8 @@ export class FullMatch implements LiveSim {
   ) {
     const [home, away] = competitors as [Competitor, Competitor];
     this.teams = [this.prepare(home), this.prepare(away)];
+    this.styles = [effectsFor(home), effectsFor(away)];
+    this.homeEdge = fixture.neutral ? 0 : HOME_EDGE * homeFactor(home) * awayFactor(away);
     // Added time, drawn up front so live and fast sims agree on the final whistle.
     this.duration = 90 + this.rng.int(2, 6);
     this.form = [this.rng.normal(0, MATCH_FORM_SD), this.rng.normal(0, MATCH_FORM_SD)];
@@ -346,20 +369,28 @@ export class FullMatch implements LiveSim {
   private playDeep(): void {
     const carrier = this.pick(this.possessor, CARRIER[0]);
     const closer = this.pick(this.other, CLOSER[0]);
-    if (!carrier || !closer) return this.spend(DURATION.recycle);
+    if (!carrier || !closer) return this.spend(DURATION.recycle * this.tempo());
 
-    if (this.dispossessed(carrier, closer, BIAS.pressDeep, 2)) return;
+    const own = this.styles[this.possessor];
+    const theirs = this.styles[this.other];
+    if (this.dispossessed(carrier, closer, BIAS.pressDeep + theirs.pressHigh, 2)) return;
+
+    // Going long skips the press entirely, which is why a side being hunted
+    // high up does it more, whatever its usual style.
+    if (this.rng.chance(clamp(own.longBall + 0.12 * Math.max(0, theirs.pressHigh), 0, 0.6))) {
+      return this.longBall(carrier, closer);
+    }
 
     const a = carrier.attributes;
     const d = closer.attributes;
     const m = this.mentality(this.possessor);
     const choice = choose(this.rng, {
-      recycle: CHOICES.deep.recycle * (1 - 0.4 * m),
+      recycle: CHOICES.deep.recycle * own.patience * (1 - 0.4 * m),
       buildUp: CHOICES.deep.buildUp * (1 + 0.4 * m),
     });
 
     if (choice === 'recycle') {
-      this.spend(DURATION.recycle);
+      this.spend(DURATION.recycle * this.tempo());
       if (this.pass(carrier, BIAS.recycleDeep, a.passing, d.workRate)) return;
       return this.lose(closer, 'interception', 2);
     }
@@ -367,7 +398,8 @@ export class FullMatch implements LiveSim {
     this.spend(DURATION.buildUp);
     const attack = a.passing * 0.7 + a.vision * 0.15 + a.composure * 0.15;
     const press = d.workRate * 0.6 + d.pace * 0.4;
-    if (this.pass(carrier, BIAS.buildUp, attack, press)) {
+    // A harder press makes playing out from the back harder.
+    if (this.pass(carrier, BIAS.buildUp - 0.5 * theirs.pressHigh, attack, press)) {
       this.zone = 1;
       return;
     }
@@ -381,21 +413,25 @@ export class FullMatch implements LiveSim {
   private playMiddle(): void {
     const carrier = this.pick(this.possessor, CARRIER[1]);
     const closer = this.pick(this.other, CLOSER[1]);
-    if (!carrier || !closer) return this.spend(DURATION.recycle);
+    if (!carrier || !closer) return this.spend(DURATION.recycle * this.tempo());
 
-    if (this.dispossessed(carrier, closer, BIAS.pressMiddle, 1)) return;
+    const own = this.styles[this.possessor];
+    if (this.dispossessed(carrier, closer, BIAS.pressMiddle + this.styles[this.other].pressMiddle, 1)) return;
+
+    // A direct side also goes long from midfield, though less often.
+    if (this.rng.chance(own.longBall * 0.4)) return this.longBall(carrier, closer);
 
     const a = carrier.attributes;
     const d = closer.attributes;
     const m = this.mentality(this.possessor);
     const choice = choose(this.rng, {
-      recycle: CHOICES.middle.recycle * (1 - 0.5 * m),
+      recycle: CHOICES.middle.recycle * own.patience * (1 - 0.5 * m),
       progress: CHOICES.middle.progress * (1 + 0.5 * m),
       carry: CHOICES.middle.carry * (1 + 0.5 * m),
     });
 
     if (choice === 'recycle') {
-      this.spend(DURATION.recycle);
+      this.spend(DURATION.recycle * this.tempo());
       if (this.pass(carrier, BIAS.recycleMid, a.passing, d.workRate)) return;
       return this.lose(closer, 'interception', 1);
     }
@@ -425,16 +461,19 @@ export class FullMatch implements LiveSim {
   private playFinal(): void {
     const carrier = this.pick(this.possessor, CARRIER[2]);
     const closer = this.pick(this.other, CLOSER[2]);
-    if (!carrier || !closer) return this.spend(DURATION.recycle);
+    if (!carrier || !closer) return this.spend(DURATION.recycle * this.tempo());
 
     if (!this.onTheBreak && this.dispossessed(carrier, closer, BIAS.pressFinal, 0)) return;
 
     const a = carrier.attributes;
     const d = closer.attributes;
     const choices = CHOICES.final;
+    const own = this.styles[this.possessor];
     const m = this.mentality(this.possessor);
-    const go = 1 + 0.6 * m;
+    const go = (1 + 0.6 * m) * own.risk;
     const choice = choose(this.rng, {
+      // Patience is about the build-up. Near goal every side is as willing to
+      // try something; a patient side's edge is in staying up here longer.
       recycle: choices.recycle * (1 - 0.6 * m),
       throughBall: choices.throughBall * go,
       cross: choices.cross * go,
@@ -449,8 +488,15 @@ export class FullMatch implements LiveSim {
     if (choice === 'recycle') {
       this.onTheBreak = false;
       if (this.pass(carrier, BIAS.recycleFinal, a.passing, d.workRate)) {
-        // Half the time the ball is worked around the box, half it goes back.
-        if (!this.rng.chance(choices.keepInFinal)) this.zone = 1;
+        // The ball is either worked around the box, building pressure, or
+        // played back and the spell is over. Patient sides keep it up there:
+        // that sustained siege is what their possession is for.
+        if (this.rng.chance(clamp(choices.keepInFinal * own.patience, 0.2, 0.85))) {
+          this.pressure += 1;
+        } else {
+          this.zone = 1;
+          this.pressure = 0;
+        }
         return;
       }
       // Lost in our final third means won in their own.
@@ -458,7 +504,8 @@ export class FullMatch implements LiveSim {
     }
 
     if (choice === 'throughBall') {
-      const attack = a.vision * 0.6 + a.passing * 0.4;
+      // A high line leaves room in behind for the ball to be played into.
+      const attack = a.vision * 0.6 + a.passing * 0.4 + this.styles[this.other].line;
       const cover = d.positioning * 0.65 + d.pace * 0.25 + d.acceleration * 0.1;
       if (this.pass(carrier, BIAS.throughBall, attack, cover)) {
         const runner = this.pick(this.possessor, { FW: 1, MF: 0.6 }, carrier, (x) => x.pace * 0.35 + x.acceleration * 0.2 + x.finishing * 0.45);
@@ -484,6 +531,44 @@ export class FullMatch implements LiveSim {
     const shooter = this.pick(this.possessor, { MF: 1, FW: 0.6, DF: 0.2 }, undefined, (x) => x.finishing * 0.6 + x.composure * 0.4) ?? carrier;
     const provider = this.rng.chance(0.5) && this.lastPasser !== shooter ? this.lastPasser : undefined;
     this.shoot('long', shooter, provider, closer);
+  }
+
+  /**
+   * A long ball from the back, over midfield to a forward.
+   *
+   * It is won or lost in the air: the target man against the defender
+   * marking him, with height, jumping and strength all counting. A good
+   * delivery helps, and a high line leaves room behind to aim for. A long ball
+   * that is won puts the side straight into the final third; one that is lost
+   * hands the ball to the defending side, often deep in its own half, which is
+   * a chance for it to break.
+   */
+  private longBall(carrier: OnPitch, closer: OnPitch): void {
+    this.spend(DURATION.buildUp);
+    const team = this.teams[this.possessor];
+    team.passes += 1;
+    this.bump(carrier, 'passes');
+    this.bump(carrier, 'longBalls');
+
+    const target = this.pick(this.possessor, { FW: 1, MF: 0.3 }, carrier, (_, entry) => this.aerial(entry));
+    const marker = this.pick(this.other, { DF: 1, MF: 0.2 }, undefined, (_, entry) => this.aerial(entry));
+    if (!target || !marker) return this.lose(closer, 'interception', 1);
+
+    const delivery = carrier.attributes.passing * 0.6 + carrier.attributes.vision * 0.4;
+    const attack = this.aerial(target) * 0.6 + delivery * 0.4 + this.styles[this.other].line;
+    const defence = this.aerial(marker) * 0.7 + marker.attributes.positioning * 0.3;
+
+    if (this.duel(BIAS.longBall, attack, defence)) {
+      team.passesCompleted += 1;
+      this.bump(carrier, 'passesCompleted');
+      this.bump(target, 'aerialsWon');
+      this.lastPasser = carrier;
+      this.enterFinalThird();
+      return;
+    }
+
+    this.bump(marker, 'aerialsWon');
+    this.lose(marker, 'recovery', this.rng.chance(0.5) ? 0 : 1);
   }
 
   /** A ball into the box: met with a header, cleared for a corner, or cleared away. */
@@ -553,6 +638,7 @@ export class FullMatch implements LiveSim {
   /** Resolve a shot: goal, save, block or miss, and what happens to the ball next. */
   private shoot(kind: ShotKind, shooter: OnPitch, provider: OnPitch | undefined, defender?: OnPitch): void {
     this.onTheBreak = false;
+    this.pressure = 0;
     const team = this.teams[this.possessor];
     const keeper = this.keeper(this.other);
     const s = shooter.attributes;
@@ -660,7 +746,8 @@ export class FullMatch implements LiveSim {
 
   /** Resolve a duel. The home edge counts for the home side whichever way round it is. */
   private duel(bias: number, attack: number, defence: number): boolean {
-    const gap = attack - defence + this.edge() - this.block();
+    const pinned = this.zone === 2 ? Math.min(this.pressure, PRESSURE_LIMIT) * PRESSURE_STEP : 0;
+    const gap = attack - defence + this.edge() - this.block() + pinned;
     const breakBonus = this.onTheBreak ? COUNTER_EDGE : 0;
     return this.rng.chance(logistic(bias + breakBonus + DUEL_SCALE * saturate(gap)));
   }
@@ -686,7 +773,9 @@ export class FullMatch implements LiveSim {
   private block(): number {
     if (this.zone !== 2) return 0;
     const defending = this.mentality(this.other);
-    return defending < 0 ? -defending * LOW_BLOCK : 0;
+    const protecting = defending < 0 ? -defending * LOW_BLOCK : 0;
+    // A side set up to defend deep is harder to break down, lead or not.
+    return protecting + this.styles[this.other].block;
   }
 
   /**
@@ -694,9 +783,8 @@ export class FullMatch implements LiveSim {
    * the difference in how each side is playing today.
    */
   private edge(): number {
-    const home = this.fixture.neutral ? 0 : HOME_EDGE;
     const swing = this.form[this.possessor] - this.form[this.other];
-    return (this.possessor === 0 ? home : -home) + swing;
+    return (this.possessor === 0 ? this.homeEdge : -this.homeEdge) + swing;
   }
 
   /** Attempt a pass and record it either way. */
@@ -779,7 +867,9 @@ export class FullMatch implements LiveSim {
       return group.length ? group.reduce((sum, entry) => sum + speed(entry), 0) / group.length : 50;
     };
     const race = (pace(this.possessor, ['FW']) - pace(this.other, ['DF'])) / 100;
-    const chance = clamp(COUNTER_RATE * (1 + 0.6 * chasing) * (1 + race), 0.02, 0.45);
+    // Sides built to break do it more, and a high line leaves more to run into.
+    const set = this.styles[this.possessor].counter * (1 + 0.05 * this.styles[this.other].line);
+    const chance = clamp(COUNTER_RATE * set * (1 + 0.6 * chasing) * (1 + race), 0.02, 0.5);
 
     if (!this.rng.chance(chance)) return;
     this.spend(DURATION.carry);
@@ -851,6 +941,7 @@ export class FullMatch implements LiveSim {
 
   /** Possession changes hands; the new side starts in the given zone of their own. */
   private turnover(zoneForNewSide: Zone): void {
+    this.pressure = 0;
     this.possessor = this.other;
     this.zone = zoneForNewSide;
     this.lastPasser = undefined;
@@ -865,9 +956,25 @@ export class FullMatch implements LiveSim {
   /** Restart from a kick-off or the start of a half. */
   private restart(side: Side, zone: Zone): void {
     this.onTheBreak = false;
+    this.pressure = 0;
     this.possessor = side;
     this.zone = zone;
     this.lastPasser = undefined;
+  }
+
+  /**
+   * How long a side takes over keeping the ball. Patient sides circulate it
+   * slowly at the back and in midfield, direct and counter-attacking sides move
+   * it on quickly, which is a large part of why their share of the ball
+   * differs as much as it does. Around the opponent's box everyone is sharp:
+   * slowing down there would only cost a patient side the chances its
+   * possession is for.
+   */
+  private tempo(): number {
+    const patience = this.styles[this.possessor].patience;
+    if (this.zone === 0) return patience ** 1.1;
+    if (this.zone === 1) return patience ** 0.6;
+    return 1;
   }
 
   /** Let time pass, credited to whoever has the ball. */

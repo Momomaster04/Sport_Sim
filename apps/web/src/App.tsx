@@ -7,7 +7,16 @@ import { SeasonView } from './components/SeasonView';
 import { Card, EmptyState, Tab } from './components/ui';
 import { listDatasets } from './datasets';
 import { SPORTS, sportEntry } from './sports';
-import { clearSeason, loadSeason, loadSelectedDataset, saveSeason, saveSelectedDataset } from './storage';
+import {
+  clearSeason,
+  loadEngine,
+  loadSeason,
+  loadSelectedDataset,
+  saveEngine,
+  saveSeason,
+  saveSelectedDataset,
+  type EngineChoice,
+} from './storage';
 
 type Mode = 'season' | 'live' | 'sandbox' | 'clubs';
 
@@ -24,9 +33,11 @@ export function App() {
   const [datasets, setDatasets] = useState<LeagueTemplate[]>([]);
   const [activeId, setActiveId] = useState('');
   const [season, setSeason] = useState<Season | null>(null);
+  const [engine, setEngine] = useState<EngineChoice>(loadEngine);
 
   const entry = sportEntry(sportId);
-  const sport = entry.definition;
+  // Both engines share scoring, tables and data, so switching mid-season is safe.
+  const sport = engine === 'quick' && entry.quick ? entry.quick : entry.definition;
   const active = datasets.find((league) => league.id === activeId);
 
   /** Re-read the dataset list, optionally switching to a particular one. */
@@ -78,6 +89,25 @@ export function App() {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-4">
+        {entry.quick && mode !== 'clubs' ? (
+          <label className="flex items-center gap-2 text-xs text-emerald-100/50" title="Full plays every match as possession chains between players. Quick rolls for chances from team ratings: much faster, less detailed.">
+            Engine
+            <select
+              value={engine}
+              onChange={(event) => {
+                const next = event.target.value as EngineChoice;
+                setEngine(next);
+                saveEngine(next);
+              }}
+              className="rounded-lg border border-pitch-700/70 bg-pitch-800 px-3 py-1.5 text-sm text-emerald-50 focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <option value="full">Full sim</option>
+              <option value="quick">Quick sim</option>
+            </select>
+          </label>
+        ) : null}
+
         {datasets.length > 1 && mode !== 'clubs' ? (
           <label className="flex items-center gap-2 text-xs text-emerald-100/50">
             Season
@@ -95,6 +125,7 @@ export function App() {
             </select>
           </label>
         ) : null}
+        </div>
       </header>
 
       <nav aria-label="Sport" className="flex gap-1 overflow-x-auto rounded-xl bg-pitch-900/60 p-1.5">

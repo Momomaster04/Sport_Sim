@@ -1,4 +1,4 @@
-import { Rng, type Competitor, type Fixture, type SportDefinition } from '@sportsim/core';
+import { Rng, readRating, writeRating, type Competitor, type Fixture, type SportDefinition } from '@sportsim/core';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, CardHeader, Stat, TeamDot } from './ui';
 
@@ -76,7 +76,12 @@ export function SandboxView({ sport, competitors }: Props) {
   const withOverrides = (id: string): Competitor | undefined => {
     const team = base.get(id);
     if (!team) return undefined;
-    return { ...team, ratings: { ...team.ratings, ...(ratings[id] ?? {}) } };
+    // Apply each override through the sport, which moves the players behind a
+    // derived rating rather than editing a number nothing reads.
+    return Object.entries(ratings[id] ?? {}).reduce(
+      (current, [key, value]) => writeRating(sport, current, key, value),
+      team,
+    );
   };
 
   const home = withOverrides(homeId);
@@ -127,7 +132,9 @@ export function SandboxView({ sport, competitors }: Props) {
               </select>
 
               {sport.ratingKeys.map((rating) => {
-                const value = team?.ratings[rating.key] ?? 70;
+                // Show the override while dragging, so the slider does not jump
+                // by the rounding left over from shifting a whole unit.
+                const value = ratings[id]?.[rating.key] ?? (team ? Math.round(readRating(sport, team, rating.key)) : 70);
                 return (
                   <label key={rating.key} className="block" title={rating.title}>
                     <span className="flex items-baseline justify-between text-xs">

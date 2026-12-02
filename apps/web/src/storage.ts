@@ -3,7 +3,7 @@ import type { Season, SportId } from '@sportsim/core';
 // Bumped whenever the saved shape changes, so a season saved against an older
 // club list is discarded rather than restored against clubs that no longer
 // exist.
-const VERSION = 3;
+const VERSION = 4;
 const KEY_PREFIX = 'sportsim';
 
 interface Envelope {
@@ -80,5 +80,24 @@ export function saveSelectedDataset(sportId: SportId, leagueId: string): void {
     window.localStorage.setItem(selectionKey(sportId), leagueId);
   } catch {
     // Selection is a convenience; losing it is harmless.
+  }
+}
+
+export type EngineChoice = 'full' | 'quick';
+
+/** Which match engine was last chosen. Defaults to the full one. */
+export function loadEngine(): EngineChoice {
+  try {
+    return window.localStorage.getItem(`${KEY_PREFIX}:engine`) === 'quick' ? 'quick' : 'full';
+  } catch {
+    return 'full';
+  }
+}
+
+export function saveEngine(engine: EngineChoice): void {
+  try {
+    window.localStorage.setItem(`${KEY_PREFIX}:engine`, engine);
+  } catch {
+    // The choice is a convenience; losing it is harmless.
   }
 }

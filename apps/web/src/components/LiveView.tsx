@@ -23,6 +23,7 @@ const SPEEDS = [
 /** Events worth tinting in the feed. */
 const EVENT_TONE: Record<string, string> = {
   goal: 'text-accent',
+  penalty: 'text-amber-200',
   red: 'text-red-300',
   yellow: 'text-amber-300',
   halftime: 'text-emerald-100/50',

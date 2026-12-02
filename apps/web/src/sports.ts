@@ -1,5 +1,5 @@
 import type { SportDefinition, SportId } from '@sportsim/core';
-import { football } from '@sportsim/football';
+import { football, footballQuick } from '@sportsim/football';
 
 export interface SportEntry {
   id: SportId;
@@ -7,6 +7,8 @@ export interface SportEntry {
   /** Short tagline shown under the sport name when it is not yet playable. */
   note: string;
   definition?: SportDefinition;
+  /** A faster, less detailed engine for the same sport, where one exists. */
+  quick?: SportDefinition;
 }
 
 /**
@@ -16,7 +18,7 @@ export interface SportEntry {
  * is a one-line change here plus the engine package itself.
  */
 export const SPORTS: SportEntry[] = [
-  { id: 'football', label: 'Football', note: '20-club league season', definition: football },
+  { id: 'football', label: 'Football', note: '20-club league season', definition: football, quick: footballQuick },
   { id: 'nba', label: 'Basketball', note: 'In development' },
   { id: 'american-football', label: 'American Football', note: 'In development' },
   { id: 'f1', label: 'Formula 1', note: 'In development' },

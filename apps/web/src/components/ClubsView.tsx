@@ -1,6 +1,14 @@
-import type { Competitor, LeagueTemplate, Player, PlayerPosition, SportDefinition } from '@sportsim/core';
-import { generateSquad } from '@sportsim/football';
-import { useEffect, useRef, useState } from 'react';
+import {
+  readRating,
+  writeRating,
+  type Competitor,
+  type LeagueTemplate,
+  type Player,
+  type PlayerPosition,
+  type SportDefinition,
+} from '@sportsim/core';
+import { ATTRIBUTE_GROUPS, ATTRIBUTE_INFO, attributesOf, generateSquad, overall } from '@sportsim/football';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { cloneDataset, deleteDataset, exportDataset, importDataset, saveDataset } from '../datasets';
 import { Button, Card, CardHeader, EmptyState, TeamDot } from './ui';
 
@@ -13,7 +21,14 @@ interface Props {
 }
 
 const POSITIONS: PlayerPosition[] = ['GK', 'DF', 'MF', 'FW'];
-const PLAYER_RATINGS = ['attack', 'creativity', 'defending', 'physical', 'keeping'] as const;
+
+/** Colour a rating the way the football games do. */
+function ratingTone(value: number): string {
+  if (value >= 80) return 'text-accent';
+  if (value >= 70) return 'text-emerald-100';
+  if (value >= 60) return 'text-amber-200/80';
+  return 'text-emerald-100/45';
+}
 
 /** Trigger a browser download of a dataset as a JSON file. */
 function download(league: LeagueTemplate): void {
@@ -29,6 +44,7 @@ function download(league: LeagueTemplate): void {
 export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged }: Props) {
   const [draft, setDraft] = useState<LeagueTemplate>(active);
   const [openClubId, setOpenClubId] = useState<string | null>(null);
+  const [openPlayerId, setOpenPlayerId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
 
@@ -47,6 +63,23 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
       ...current,
       competitors: current.competitors.map((club) => (club.id === clubId ? { ...club, ...patch } : club)),
     }));
+  }
+
+  /** Change one club rating through the sport, which moves the players behind it. */
+  function updateClubRating(clubId: string, key: string, value: number) {
+    setDraft((current) => ({
+      ...current,
+      competitors: current.competitors.map((club) => (club.id === clubId ? writeRating(sport, club, key, value) : club)),
+    }));
+  }
+
+  /**
+   * Change one attribute. The player is expanded to the full attribute set
+   * first: editing a single key on a squad saved in the old five-rating format
+   * would otherwise leave the other nineteen to fall back to defaults.
+   */
+  function updateAttribute(clubId: string, player: Player, key: string, value: number) {
+    updatePlayer(clubId, player.id, { ratings: { ...attributesOf(player), [key]: value } });
   }
 
   function updatePlayer(clubId: string, playerId: string, patch: Partial<Player>) {
@@ -182,7 +215,11 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
                   <th className="py-2 pl-5 text-left font-medium">Club</th>
                   <th className="px-2 py-2 text-left font-medium">Abbr</th>
                   {sport.ratingKeys.map((rating) => (
-                    <th key={rating.key} className="px-2 py-2 text-right font-medium" title={rating.title}>
+                    <th
+                      key={rating.key}
+                      className="px-2 py-2 text-right font-medium"
+                      title={`${rating.title}. Averaged from the starting eleven; changing it shifts those players.`}
+                    >
                       {rating.label}
                     </th>
                   ))}
@@ -221,13 +258,9 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
                           type="number"
                           min={1}
                           max={99}
-                          value={club.ratings[rating.key] ?? 70}
+                          value={Math.round(readRating(sport, club, rating.key))}
                           disabled={readOnly}
-                          onChange={(event) =>
-                            updateClub(club.id, {
-                              ratings: { ...club.ratings, [rating.key]: Number(event.target.value) },
-                            })
-                          }
+                          onChange={(event) => updateClubRating(club.id, rating.key, Number(event.target.value))}
                           className="nums w-14 rounded bg-transparent px-1 py-0.5 text-right text-emerald-100/80 enabled:hover:bg-pitch-800 focus-visible:outline-1 focus-visible:outline-accent"
                         />
                       </td>
@@ -235,7 +268,10 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
                     <td className="py-1.5 pr-5 text-right">
                       <Button
                         className="px-2 py-0.5 text-[11px]"
-                        onClick={() => setOpenClubId(openClubId === club.id ? null : club.id)}
+                        onClick={() => {
+                          setOpenClubId(openClubId === club.id ? null : club.id);
+                          setOpenPlayerId(null);
+                        }}
                       >
                         {club.squad?.length ?? 0}
                       </Button>
@@ -271,65 +307,100 @@ export function ClubsView({ sport, datasets, active, onSelect, onDatasetsChanged
               />
               <div className="max-h-[32rem] overflow-y-auto">
                 <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-pitch-900">
+                  <thead className="sticky top-0 z-10 bg-pitch-900">
                     <tr className="text-[11px] tracking-wider text-emerald-100/40 uppercase">
                       <th className="py-2 pl-5 text-left font-medium">#</th>
                       <th className="py-2 text-left font-medium">Player</th>
                       <th className="px-2 py-2 text-left font-medium">Pos</th>
-                      {PLAYER_RATINGS.map((key) => (
-                        <th key={key} className="px-1 py-2 text-right font-medium" title={key}>
-                          {key.slice(0, 3).toUpperCase()}
-                        </th>
-                      ))}
+                      <th className="px-2 py-2 text-right font-medium" title="Overall rating at this position">
+                        OVR
+                      </th>
+                      <th className="py-2 pr-5" />
                     </tr>
                   </thead>
                   <tbody>
-                    {(openClub.squad ?? []).map((player) => (
-                      <tr key={player.id} className="border-t border-pitch-800/60">
-                        <td className="nums py-1 pl-5 text-xs text-emerald-100/35">{player.number}</td>
-                        <td className="py-1">
-                          <input
-                            value={player.name}
-                            disabled={readOnly}
-                            onChange={(event) => updatePlayer(openClub.id, player.id, { name: event.target.value })}
-                            className="w-36 rounded bg-transparent px-1 py-0.5 text-emerald-50 disabled:text-emerald-100/70 enabled:hover:bg-pitch-800 focus-visible:outline-1 focus-visible:outline-accent"
-                          />
-                        </td>
-                        <td className="px-2 py-1">
-                          <select
-                            value={player.position}
-                            disabled={readOnly}
-                            onChange={(event) =>
-                              updatePlayer(openClub.id, player.id, { position: event.target.value as PlayerPosition })
-                            }
-                            className="rounded bg-transparent px-1 py-0.5 text-xs text-emerald-100/70 enabled:hover:bg-pitch-800"
-                          >
-                            {POSITIONS.map((position) => (
-                              <option key={position} value={position} className="bg-pitch-800">
-                                {position}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        {PLAYER_RATINGS.map((key) => (
-                          <td key={key} className="px-1 py-1 text-right">
-                            <input
-                              type="number"
-                              min={1}
-                              max={99}
-                              value={player.ratings[key] ?? 50}
-                              disabled={readOnly}
-                              onChange={(event) =>
-                                updatePlayer(openClub.id, player.id, {
-                                  ratings: { ...player.ratings, [key]: Number(event.target.value) },
-                                })
-                              }
-                              className="nums w-11 rounded bg-transparent px-0.5 py-0.5 text-right text-xs text-emerald-100/75 enabled:hover:bg-pitch-800 focus-visible:outline-1 focus-visible:outline-accent"
-                            />
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
+                    {(openClub.squad ?? []).map((player) => {
+                      const rating = overall(player);
+                      const expanded = openPlayerId === player.id;
+                      const attributes = attributesOf(player);
+                      return (
+                        <Fragment key={player.id}>
+                          <tr className={`border-t border-pitch-800/60 ${expanded ? 'bg-pitch-800/40' : ''}`}>
+                            <td className="nums py-1 pl-5 text-xs text-emerald-100/35">{player.number}</td>
+                            <td className="py-1">
+                              <input
+                                value={player.name}
+                                disabled={readOnly}
+                                onChange={(event) => updatePlayer(openClub.id, player.id, { name: event.target.value })}
+                                className="w-36 rounded bg-transparent px-1 py-0.5 text-emerald-50 disabled:text-emerald-100/70 enabled:hover:bg-pitch-800 focus-visible:outline-1 focus-visible:outline-accent"
+                              />
+                            </td>
+                            <td className="px-2 py-1">
+                              <select
+                                value={player.position}
+                                disabled={readOnly}
+                                onChange={(event) =>
+                                  updatePlayer(openClub.id, player.id, { position: event.target.value as PlayerPosition })
+                                }
+                                className="rounded bg-transparent px-1 py-0.5 text-xs text-emerald-100/70 enabled:hover:bg-pitch-800"
+                              >
+                                {POSITIONS.map((position) => (
+                                  <option key={position} value={position} className="bg-pitch-800">
+                                    {position}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className={`nums px-2 py-1 text-right font-semibold ${ratingTone(rating)}`}>{rating}</td>
+                            <td className="py-1 pr-5 text-right">
+                              <Button
+                                className="px-2 py-0.5 text-[11px]"
+                                aria-expanded={expanded}
+                                onClick={() => setOpenPlayerId(expanded ? null : player.id)}
+                              >
+                                {expanded ? 'Close' : 'Attributes'}
+                              </Button>
+                            </td>
+                          </tr>
+
+                          {expanded ? (
+                            <tr className="bg-pitch-800/40">
+                              <td colSpan={5} className="px-5 pt-1 pb-4">
+                                <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                                  {ATTRIBUTE_GROUPS.map((group) => (
+                                    <div key={group.id}>
+                                      <div className="mb-1 text-[10px] tracking-wider text-emerald-100/40 uppercase">
+                                        {group.label}
+                                      </div>
+                                      {group.keys.map((key) => (
+                                        <label
+                                          key={key}
+                                          className="flex items-center justify-between gap-2 py-0.5 text-xs"
+                                          title={ATTRIBUTE_INFO[key].title}
+                                        >
+                                          <span className="text-emerald-100/65">{ATTRIBUTE_INFO[key].label}</span>
+                                          <input
+                                            type="number"
+                                            min={1}
+                                            max={99}
+                                            value={attributes[key]}
+                                            disabled={readOnly}
+                                            onChange={(event) =>
+                                              updateAttribute(openClub.id, player, key, Number(event.target.value))
+                                            }
+                                            className={`nums w-12 rounded bg-transparent px-1 py-0.5 text-right enabled:hover:bg-pitch-800 focus-visible:outline-1 focus-visible:outline-accent ${ratingTone(attributes[key])}`}
+                                          />
+                                        </label>
+                                      ))}
+                                    </div>
+                                  ))}
+                                </div>
+                              </td>
+                            </tr>
+                          ) : null}
+                        </Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -23,6 +23,11 @@ same season — results are reproducible, shareable and testable.
   running play-by-play feed.
 - **Sandbox** — tune competitor ratings and run thousands of simulations to see
   how win probabilities shift.
+- **Stats** — every player's season by category, in totals or per 90, team
+  stats, and the team of the week and of the season.
+
+Every match produces player ratings on the familiar 1-10 scale and a player of
+the match, viewable live or afterwards from any result.
 
 ## How it is put together
 

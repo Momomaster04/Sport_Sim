@@ -27,6 +27,14 @@ competitions, history and other sports build on it.
 - [x] Managers, with a preferred style and a tactics rating for how well
       their side plays it
 - [x] Home advantage per ground, and away strength per club
+- [x] Player match ratings on the familiar 1-10 scale, judged against what
+      each position normally produces, with player of the match
+- [x] Detailed player stats: expected goals and assists, progressive passes
+      and carries, tackles, interceptions, clearances, blocks, aerial duels,
+      clean sheets, and goals prevented from post-shot expected goals
+- [x] Stats tab: every player by category, in totals or per 90, with team
+      stats, the team of the week and the team of the season
+- [x] Match reports with every player's rating, live and after the match
 - [x] Realistic talent gaps: the better side usually wins, hammerings are
       possible when the gap is huge, but not routine
 - [x] Game state: a side ahead protects its lead, a side behind pushes
@@ -37,17 +45,7 @@ competitions, history and other sports build on it.
       window, with our own ratings (never copied from FIFA, EA FC or Football
       Manager) and no photos, badges or kits
 
-## 1. Stats
-
-- [ ] Player match ratings (6.0 to 10.0), Player of the Match, Team of the
-      Week, season averages
-- [ ] Stats hub with basic and advanced stats: attacking, creating and
-      midfield, dribbling, defending, goalkeeping, discipline
-- [ ] Per-90 figures and team stats
-- [ ] New tracked stats: expected assists, progressive passes, clearances,
-      clean sheets, goals prevented
-
-## 2. The season
+## 1. The season
 
 - [ ] One-off match: both sides fresh and at full strength. Season: form,
       fatigue and injuries carry over from match to match
@@ -59,18 +57,18 @@ competitions, history and other sports build on it.
 - [ ] Suspensions from bookings and red cards
 - [ ] Consistency attribute controlling how much a player varies
 
-## 3. Conditions
+## 2. Conditions
 
 - [ ] Stadium effects
 - [ ] Weather and pitch conditions
 
-## 4. In-match control
+## 3. In-match control
 
 - [ ] Substitutions
 - [ ] Tactical changes during a match
 - [ ] Interactive sim that pauses on key moments
 
-## 5. Competitions
+## 4. Competitions
 
 - [ ] Domestic cups: FA Cup and League Cup, with knockout draws, extra time
       and penalties
@@ -79,7 +77,7 @@ competitions, history and other sports build on it.
 - [ ] Other leagues: La Liga, Serie A, Bundesliga, Ligue 1 and more, so clubs
       from different leagues can meet in Europe
 
-## 6. Beyond one season
+## 5. Beyond one season
 
 - [ ] Transfers
 - [ ] Owners: budgets, ambition, patience, sacking a manager, new-manager
@@ -88,7 +86,7 @@ competitions, history and other sports build on it.
 - [ ] Historical seasons from 2015/16 onward
 - [ ] January 2026 transfers, mid-season manager changes, and later squad changes
 
-## 7. More sports
+## 6. More sports
 
 - [ ] Basketball
 - [ ] American football

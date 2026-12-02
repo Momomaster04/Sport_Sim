@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "report": "tsx scripts/report.ts",
-    "typecheck": "tsc -p packages/core && tsc -p packages/sports/football && tsc -p apps/web"
+    "typecheck": "tsc -p packages/core && tsc -p packages/sports/football && tsc -p apps/web",
+    "calibrate": "tsx scripts/calibrate.ts"
   },
   "engines": {
     "node": ">=22"

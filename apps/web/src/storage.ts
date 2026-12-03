@@ -24,6 +24,24 @@ function selectionKey(sportId: SportId): string {
 }
 
 /**
+ * Remove saved seasons and selections written by older versions. Each version
+ * bump makes them unreadable, but nothing deleted them, so they piled up in
+ * the browser's storage. Datasets keep their own key and are never touched.
+ */
+export function pruneOldSaves(): void {
+  try {
+    const stale = /^sportsim:(\d+):(season|selected):/;
+    for (let index = window.localStorage.length - 1; index >= 0; index -= 1) {
+      const key = window.localStorage.key(index);
+      const match = key ? stale.exec(key) : null;
+      if (key && match && Number(match[1]) !== VERSION) window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Unavailable storage has nothing to prune.
+  }
+}
+
+/**
  * Read a saved season.
  *
  * Every access is guarded: storage can be unavailable in a private window, and

@@ -67,6 +67,10 @@ competitions, history and other sports build on it.
 - [ ] Substitutions
 - [ ] Tactical changes during a match
 - [ ] Interactive sim that pauses on key moments
+- [ ] Season predictions: simulate the rest of a season many times over for
+      title, Europe and relegation odds, updated every round. Needs a fast
+      engine, so the quick sim would be retuned to reproduce the full
+      engine's results; otherwise the quick sim is retired
 
 ## 4. Competitions
 
@@ -95,9 +99,9 @@ competitions, history and other sports build on it.
 ## Known issues
 
 - [ ] Quick sim has fallen behind: on the real squads its champions only
-      reach about 70 points and a mid-table side can win the league, and it
-      ignores playing styles and per-ground home advantage. Retune it, or
-      retire it
+      reach about 70 points and a mid-table side can win the league, it
+      ignores playing styles and per-ground home advantage, and it produces no
+      ratings or minutes. Kept only for the season predictions idea above
 - [ ] Two calibration measures sit just over their line: Liverpool out-shoot
       Burnley about 4.1 to 1 (ceiling 4), and a La Liga sized gap is won 97.3%
       of the time (ceiling 97)

@@ -328,7 +328,7 @@ export function SeasonView({ sport, season, onChange, onReset }: Props) {
             ) : null;
             return (
               <div className="border-t border-pitch-700/50">
-                <MatchReport result={report} competitors={season.competitors} />
+                <MatchReport result={report} competitors={season.competitors} formerPlayers={season.formerPlayers} />
               </div>
             );
           })()}

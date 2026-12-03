@@ -1,4 +1,4 @@
-import { createSeason, type LeagueTemplate, type Season, type SportId } from '@sportsim/core';
+import { createSeason, refreshCompetitors, type LeagueTemplate, type Season, type SportId } from '@sportsim/core';
 import { useCallback, useEffect, useState } from 'react';
 import { ClubsView } from './components/ClubsView';
 import { LiveView } from './components/LiveView';
@@ -36,6 +36,8 @@ export function App() {
   const [activeId, setActiveId] = useState('');
   const [season, setSeason] = useState<Season | null>(null);
   const [engine, setEngine] = useState<EngineChoice>(loadEngine);
+  /** Set when the league's clubs were added or removed since this season began. */
+  const [clubsChanged, setClubsChanged] = useState(false);
 
   const entry = sportEntry(sportId);
   // Both engines share scoring, tables and data, so switching mid-season is safe.
@@ -66,7 +68,19 @@ export function App() {
       return;
     }
     saveSelectedDataset(sportId, active.id);
-    setSeason(loadSeason(sportId, active.id) ?? createSeason(sport, { league: active }));
+
+    const saved = loadSeason(sportId, active.id);
+    if (!saved) {
+      setClubsChanged(false);
+      setSeason(createSeason(sport, { league: active }));
+      return;
+    }
+
+    // Edits to the clubs take effect from the next match; results stand.
+    const details = { name: active.name, ...(active.season ? { season: active.season } : {}) };
+    const refreshed = refreshCompetitors(saved, active.competitors, details);
+    setClubsChanged(!refreshed);
+    setSeason(refreshed ?? saved);
   }, [sport, sportId, active]);
 
   useEffect(() => {
@@ -76,6 +90,7 @@ export function App() {
   function resetSeason() {
     if (!sport || !active) return;
     clearSeason(sportId, active.id);
+    setClubsChanged(false);
     setSeason(createSeason(sport, { league: active }));
   }
 
@@ -160,6 +175,14 @@ export function App() {
               </Tab>
             ))}
           </nav>
+
+          {clubsChanged && mode !== 'clubs' ? (
+            <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100/90">
+              Clubs have been added to or removed from this league since the season began. A season cannot change its
+              line-up part-way through, so this one carries on with its original clubs. Press <strong>New season</strong>{' '}
+              to start one with the new line-up.
+            </p>
+          ) : null}
 
           <main className="flex-1">
             {mode === 'clubs' && active ? (

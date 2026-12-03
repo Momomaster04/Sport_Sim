@@ -1,10 +1,12 @@
-import { playerIndex, type Competitor, type FixtureResult, type PlayerPosition } from '@sportsim/core';
+import { playerIndex, type Competitor, type FixtureResult, type Player, type PlayerPosition } from '@sportsim/core';
 import { useMemo } from 'react';
 import { TeamDot } from './ui';
 
 interface Props {
   result: FixtureResult;
   competitors: Competitor[];
+  /** Players no longer in a squad who may still appear in older results. */
+  formerPlayers?: Player[] | undefined;
 }
 
 const ORDER: Record<PlayerPosition, number> = { GK: 0, DF: 1, MF: 2, FW: 3 };
@@ -32,8 +34,12 @@ function contributions(stats: Readonly<Record<string, number>>, position: Player
 }
 
 /** Every player's rating for one match, side by side, with the player of the match. */
-export function MatchReport({ result, competitors }: Props) {
-  const players = useMemo(() => playerIndex(competitors), [competitors]);
+export function MatchReport({ result, competitors, formerPlayers }: Props) {
+  const players = useMemo(() => {
+    const index = playerIndex(competitors);
+    for (const player of formerPlayers ?? []) if (!index.has(player.id)) index.set(player.id, player);
+    return index;
+  }, [competitors, formerPlayers]);
   const lines = result.players ?? [];
   if (lines.length === 0) return null;
 

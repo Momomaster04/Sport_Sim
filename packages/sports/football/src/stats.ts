@@ -1,6 +1,6 @@
 import {
-  playerIndex,
   playerTotals,
+  seasonPlayers,
   type Competitor,
   type FixtureResult,
   type Player,
@@ -29,7 +29,7 @@ export interface PlayerSeasonRow {
 
 /** Every player who has appeared, with his season totals. */
 export function playerSeasonRows(season: Season): PlayerSeasonRow[] {
-  const players = playerIndex(season.competitors);
+  const players = seasonPlayers(season);
   const clubs = new Map(season.competitors.map((club) => [club.id, club]));
 
   return playerTotals(season.results).flatMap((entry) => {
@@ -146,7 +146,7 @@ function pickEleven(candidates: XIPick[]): XIPick[] {
  * played in a round.
  */
 export function teamOfTheWeek(season: Season, round: number): XIPick[] {
-  const players = playerIndex(season.competitors);
+  const players = seasonPlayers(season);
   const clubs = new Map(season.competitors.map((club) => [club.id, club]));
   const lines = season.results
     .filter((result: FixtureResult) => result.round === round && !result.inProgress)

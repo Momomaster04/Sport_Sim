@@ -181,6 +181,7 @@ export type { AttributeKey, Attributes } from './attributes';
 export {
   bestAt,
   effectiveRatings,
+  generateHeight,
   generateSquad,
   setUnitRating,
   shiftUnit,

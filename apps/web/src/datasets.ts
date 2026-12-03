@@ -1,5 +1,5 @@
-import type { Competitor, LeagueTemplate, Player, PlayerPosition, SportId } from '@sportsim/core';
-import { bundledLeagues } from '@sportsim/football';
+import { Rng, type Competitor, type LeagueTemplate, type Player, type PlayerPosition, type SportId } from '@sportsim/core';
+import { bundledLeagues, generateHeight } from '@sportsim/football';
 
 const VERSION = 1;
 const KEY = `sportsim:${VERSION}:datasets`;
@@ -10,6 +10,49 @@ const POSITIONS: PlayerPosition[] = ['GK', 'DF', 'MF', 'FW'];
 export function builtInDatasets(sportId: SportId): LeagueTemplate[] {
   const all = sportId === 'football' ? bundledLeagues() : [];
   return all.map((league) => ({ ...league, custom: false }));
+}
+
+/**
+ * Fill in what an older copy is missing.
+ *
+ * A copied or imported season is frozen at the moment it was made, so one made
+ * before managers, grounds or heights existed has none of them, and nothing
+ * else would ever add them. Gaps are filled from the matching club or player
+ * in the bundled season, and a player with no match gets a typical height for
+ * his position. Only gaps are filled: anything already set, including every
+ * edit made by hand, is left exactly as it is.
+ */
+export function backfill(league: LeagueTemplate, reference: readonly LeagueTemplate[]): LeagueTemplate {
+  const clubs = new Map(reference.flatMap((entry) => entry.competitors).map((club) => [club.id, club]));
+  const players = new Map(
+    reference.flatMap((entry) => entry.competitors).flatMap((club) => (club.squad ?? []).map((player) => [player.id, player] as const)),
+  );
+
+  return {
+    ...league,
+    competitors: league.competitors.map((club) => {
+      const match = clubs.get(club.id);
+      const filled: Competitor = { ...club, ratings: { ...club.ratings } };
+
+      if (match) {
+        if (!filled.manager && match.manager) filled.manager = structuredClone(match.manager);
+        if (!filled.venue && match.venue) filled.venue = { ...match.venue };
+        for (const key of ['home', 'away']) {
+          if (filled.ratings[key] === undefined && match.ratings[key] !== undefined) filled.ratings[key] = match.ratings[key]!;
+        }
+      }
+
+      if (filled.squad) {
+        filled.squad = filled.squad.map((player) => {
+          if (player.height !== undefined) return player;
+          const known = players.get(player.id)?.height;
+          return { ...player, height: known ?? generateHeight(player.position, new Rng(`height:${player.id}`)) };
+        });
+      }
+
+      return filled;
+    }),
+  };
 }
 
 function readCustom(): LeagueTemplate[] {
@@ -23,7 +66,9 @@ function readCustom(): LeagueTemplate[] {
     // Re-validate on read: stored data can predate a schema change.
     return parsed.flatMap((entry) => {
       const league = parseDataset(entry);
-      return league ? [{ ...league, custom: true }] : [];
+      if (!league) return [];
+      const reference = league.sportId === 'football' || league.sportId === undefined ? builtInDatasets('football') : [];
+      return [{ ...backfill(league, reference), custom: true }];
     });
   } catch {
     return [];

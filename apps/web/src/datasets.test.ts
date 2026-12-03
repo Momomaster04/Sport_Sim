@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exportDataset, parseDataset } from './datasets';
+import { backfill, builtInDatasets, exportDataset, parseDataset } from './datasets';
 
 const minimal = {
   name: 'Test League',
@@ -130,6 +130,61 @@ describe('parseDataset managers and grounds', () => {
     });
     expect(league?.competitors[0]?.manager).toBeUndefined();
     expect(league?.competitors[0]?.venue).toBeUndefined();
+  });
+});
+
+describe('backfill', () => {
+  const reference = builtInDatasets('football');
+  const bundled = reference[0]!;
+
+  // A copy of the bundled season as it would have been saved before managers,
+  // grounds and heights existed.
+  const oldCopy = {
+    ...bundled,
+    id: 'old-copy',
+    competitors: bundled.competitors.map(({ manager: _m, venue: _v, ...club }) => ({
+      ...club,
+      ratings: { attack: club.ratings.attack!, midfield: club.ratings.midfield!, defence: club.ratings.defence! },
+      squad: club.squad!.map(({ height: _h, ...player }) => player),
+    })),
+  };
+
+  it('fills in managers, grounds and home and away strength from the matching club', () => {
+    const filled = backfill(oldCopy, reference);
+    const liverpool = filled.competitors.find((club) => club.id === 'liverpool')!;
+    expect(liverpool.manager?.name).toBe('Arne Slot');
+    expect(liverpool.venue?.name).toBe('Anfield');
+    expect(liverpool.ratings.home).toBe(66);
+  });
+
+  it('fills in every missing height, from the matching player where there is one', () => {
+    const filled = backfill(oldCopy, reference);
+    const vanDijk = filled.competitors.find((club) => club.id === 'liverpool')!.squad!.find((player) => player.name === 'Virgil van Dijk')!;
+    expect(vanDijk.height).toBe(193);
+    for (const club of filled.competitors) for (const player of club.squad ?? []) expect(player.height).toBeGreaterThan(150);
+  });
+
+  it('gives a player with no match a typical height for his position, the same every time', () => {
+    const stranger = { id: 'nobody', name: 'Nobody', short: 'NOB', ratings: {}, squad: [{ id: 'nobody-1', name: 'Unknown', position: 'GK' as const, ratings: {} }] };
+    const league = { id: 'x', name: 'X', doubleRoundRobin: true, competitors: [stranger] };
+    const first = backfill(league, reference).competitors[0]!.squad![0]!.height;
+    expect(first).toBeGreaterThan(175);
+    expect(backfill(league, reference).competitors[0]!.squad![0]!.height).toBe(first);
+  });
+
+  it('never overwrites anything already set', () => {
+    const edited = {
+      ...oldCopy,
+      competitors: oldCopy.competitors.map((club) =>
+        club.id === 'liverpool'
+          ? { ...club, manager: { name: 'My Manager', style: 'direct' }, ratings: { ...club.ratings, home: 90 }, squad: club.squad.map((p) => ({ ...p, height: 150 })) }
+          : club,
+      ),
+    };
+    const liverpool = backfill(edited, reference).competitors.find((club) => club.id === 'liverpool')!;
+    expect(liverpool.manager?.name).toBe('My Manager');
+    expect(liverpool.ratings.home).toBe(90);
+    expect(liverpool.squad!.every((player) => player.height === 150)).toBe(true);
   });
 });
 
